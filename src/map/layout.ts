@@ -64,6 +64,14 @@ export const AISLE_TEXT = '走道'
 export const AISLE_FONT_SIZE = 20
 export const AISLE_COLOR = '#7a73a8'
 
+// ---- 排隊線 ----
+
+/** 排隊的人面向地圖上方（櫃位那側），跟現場手繪地圖的「排隊（面向↑）」一樣 */
+export const QUEUE_TEXT = '排隊（面向 ↑）'
+export const QUEUE_FONT_SIZE = 26
+export const QUEUE_COLOR = '#e0b84a'
+export const QUEUE_DASH = [14, 10]
+
 /**
  * 「走道」每個字的中心位置。canvas 不支援直排，所以兩邊都一個字一個字畫：
  * 直排時字往下排，橫排時字距拉開一點，看起來像地面標示。

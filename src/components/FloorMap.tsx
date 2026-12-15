@@ -1,5 +1,8 @@
 import { useMemo } from 'react'
-import { AISLE_COLOR, AISLE_FONT_SIZE, FONT_FAMILY, MAP_COLORS, PILL_RADIUS, PILL_WEIGHT, aisleGlyphs, computeMapLayout } from '../map/layout'
+import {
+  AISLE_COLOR, AISLE_FONT_SIZE, FONT_FAMILY, MAP_COLORS, PILL_RADIUS, PILL_WEIGHT,
+  QUEUE_COLOR, QUEUE_DASH, QUEUE_FONT_SIZE, QUEUE_TEXT, aisleGlyphs, computeMapLayout,
+} from '../map/layout'
 import type { Draft } from '../types'
 
 interface Props {
@@ -30,6 +33,15 @@ export function FloorMap({ draft, selectedZoneId, onSelectZone }: Props) {
             {g.ch}
           </text>
         ))}
+      </g>
+
+      <g aria-label={QUEUE_TEXT} pointerEvents="none">
+        <text x={map.queue.textX} y={map.queue.textY} fill={QUEUE_COLOR} fontSize={QUEUE_FONT_SIZE} fontWeight={700}
+          textAnchor="middle" dominantBaseline="central">
+          {QUEUE_TEXT}
+        </text>
+        <line x1={map.queue.lineX1} x2={map.queue.lineX2} y1={map.queue.lineY} y2={map.queue.lineY}
+          stroke={QUEUE_COLOR} strokeWidth={3} strokeDasharray={QUEUE_DASH.join(' ')} strokeLinecap="round" />
       </g>
 
       {map.zones.map(({ zone, title, entries, layout }) => {

@@ -1,5 +1,8 @@
 import { EVENT_TITLE, HASHTAG, SITE_URL } from '../config'
-import { AISLE_COLOR, AISLE_FONT_SIZE, MAP_COLORS, PILL_RADIUS, PILL_WEIGHT, aisleGlyphs, computeMapLayout, fontSpec, type MapLayout } from '../map/layout'
+import {
+  AISLE_COLOR, AISLE_FONT_SIZE, MAP_COLORS, PILL_RADIUS, PILL_WEIGHT,
+  QUEUE_COLOR, QUEUE_DASH, QUEUE_FONT_SIZE, QUEUE_TEXT, aisleGlyphs, computeMapLayout, fontSpec, type MapLayout,
+} from '../map/layout'
 import type { Draft } from '../types'
 import { formatDateLabel } from '../util/date'
 
@@ -89,6 +92,21 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapLayout, top: number, sca
   ctx.fillStyle = AISLE_COLOR
   ctx.font = fontSpec(AISLE_FONT_SIZE)
   for (const g of map.aisleLabels.flatMap((label) => aisleGlyphs(label))) ctx.fillText(g.ch, g.x, g.y)
+
+  // 排隊線：跟網頁上的 SVG 同一份位置
+  ctx.fillStyle = QUEUE_COLOR
+  ctx.font = fontSpec(QUEUE_FONT_SIZE, 700)
+  ctx.fillText(QUEUE_TEXT, map.queue.textX, map.queue.textY)
+  ctx.save()
+  ctx.strokeStyle = QUEUE_COLOR
+  ctx.lineWidth = 3
+  ctx.lineCap = 'round'
+  ctx.setLineDash(QUEUE_DASH)
+  ctx.beginPath()
+  ctx.moveTo(map.queue.lineX1, map.queue.lineY)
+  ctx.lineTo(map.queue.lineX2, map.queue.lineY)
+  ctx.stroke()
+  ctx.restore()
 
   for (const { zone, title, entries, layout } of map.zones) {
     const tagged = !!title || entries.length > 0

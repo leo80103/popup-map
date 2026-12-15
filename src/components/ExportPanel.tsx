@@ -48,8 +48,10 @@ export function ExportPanel({ draft }: Props) {
   const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null
   const canShareFile = !!file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })
 
-  // 手機上「下載」會存進「檔案」App 而不是相簿，所以改走分享選單（iPhone 會有「儲存影像」）
-  const saveToPhotos = canShareFile && isTouchDevice()
+  // 手機上「下載」會存進「檔案」App 而不是相簿，所以手機一律改成「存到相簿」（走分享選單，iPhone 會有「儲存影像」）
+  const isMobile = isTouchDevice()
+  /** 瀏覽器開不了分享選單時（例如用 http:// 開的網址）的退路：iPhone／Android 都可以長按圖片存進相簿 */
+  const LONG_PRESS_HINT = '請長按上方預覽圖 →「加入照片」存到相簿'
 
   const flash = (text: string) => setMessage(text)
 
@@ -65,12 +67,16 @@ export function ExportPanel({ draft }: Props) {
   // 有些 App 接收分享時只收圖片、不收文字，所以分享的同時也把文案放進剪貼簿
   const share = async () => {
     if (!file) return
+    if (!canShareFile) {
+      flash(`這個瀏覽器開不了分享選單。${LONG_PRESS_HINT}，再到 Threads 發文`)
+      return
+    }
     navigator.clipboard?.writeText(caption).catch(() => {})
     try {
       await navigator.share({ files: [file], text: caption })
       flash('文案也已複製，發文時貼上即可')
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') flash('分享失敗，請改用下載圖片')
+      if ((e as Error).name !== 'AbortError') flash(isMobile ? `分享失敗。${LONG_PRESS_HINT}` : '分享失敗，請改用下載圖片')
     }
   }
 
@@ -80,13 +86,14 @@ export function ExportPanel({ draft }: Props) {
    */
   const savePhoto = async () => {
     if (!file) return
+    if (!canShareFile) {
+      flash(LONG_PRESS_HINT)
+      return
+    }
     try {
       await navigator.share({ files: [file] })
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') {
-        flash('沒辦法開啟儲存選單，改用下載')
-        download()
-      }
+      if ((e as Error).name !== 'AbortError') flash(`沒辦法開啟儲存選單。${LONG_PRESS_HINT}`)
     }
   }
 
@@ -117,9 +124,10 @@ export function ExportPanel({ draft }: Props) {
           </Box>
         )}
 
+      {/* 手機：分享／存到相簿／複製文案；電腦：分享（瀏覽器支援才顯示）／下載圖片／複製文案 */}
       <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1, mt: 1.5, '& > *': { flex: '1 1 auto' } }}>
-        {canShareFile && <Button variant="contained" onClick={share}>分享到 Threads…</Button>}
-        {saveToPhotos
+        {(isMobile || canShareFile) && <Button variant="contained" onClick={share} disabled={!file}>分享</Button>}
+        {isMobile
           ? <Button variant="outlined" onClick={savePhoto} disabled={!file}>存到相簿</Button>
           : (
             <Button variant={canShareFile ? 'outlined' : 'contained'} onClick={download} disabled={!previewUrl}>
@@ -128,9 +136,10 @@ export function ExportPanel({ draft }: Props) {
           )}
         <Button variant="outlined" color="inherit" onClick={copyCaption}>複製文案</Button>
       </Stack>
-      {saveToPhotos && (
+      {isMobile && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          iPhone：按「存到相簿」後選「儲存影像」。也可以長按上面的預覽圖 →「加入照片」。
+          「分享」可以選 Threads、IG 等 App，文案會同時複製好，發文時貼上即可。
+          「存到相簿」在 iPhone 選「儲存影像」；也可以長按上面的預覽圖 →「加入照片」。
         </Typography>
       )}
 
@@ -139,11 +148,11 @@ export function ExportPanel({ draft }: Props) {
         slotProps={{ htmlInput: { readOnly: true, 'aria-label': '貼文文案' } }}
       />
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-        上面填的留言會放進文案；發文前也可以再改，加點自己的話才不像機器人洗版。
+        上面填的留言會放進文案，發文前也可以再改。
       </Typography>
 
       <Snackbar
-        open={!!message} message={message} autoHideDuration={2500}
+        open={!!message} message={message} autoHideDuration={4000}
         onClose={() => setMessage('')}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       />

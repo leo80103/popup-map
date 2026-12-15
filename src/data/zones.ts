@@ -15,6 +15,7 @@ const LAYER_GAP = 6 // 同一座中島前後兩層之間（同一座櫃子，只
 const BACK_WALL_H = 90
 const BACK_AISLE = 60 // 後牆與第一排中島之間的走道
 const FRONT_AISLE = 80 // 最後一排中島到入口側的走道
+const QUEUE_H = 70 // 入口側走道再往外，畫排隊線的區域
 
 const ISLAND_H = LAYER_H * 2 + LAYER_GAP
 const ISLAND_LEFT_X = EDGE + WALL_W + SIDE_AISLE
@@ -80,6 +81,8 @@ export interface MapGeometry {
   /** 跟 ZONES 同樣的順序，只是 y／h 可能被撐大 */
   zones: Zone[]
   aisleLabels: AisleLabel[]
+  /** 排隊線：在入口側走道外面，橫跨兩列中島；文字在線的上方 */
+  queue: { textX: number; textY: number; lineX1: number; lineX2: number; lineY: number }
 }
 
 const COLUMN_CENTERS = [ISLAND_LEFT_X + ISLAND_W / 2, ISLAND_RIGHT_X + ISLAND_W / 2]
@@ -149,7 +152,14 @@ export function arrangeZones(needHeight: (zone: Zone) => number): MapGeometry {
 
   return {
     width: MAP_WIDTH,
-    height: contentBottom + FRONT_AISLE,
+    height: contentBottom + FRONT_AISLE + QUEUE_H,
+    queue: {
+      textX: MAP_WIDTH / 2,
+      textY: contentBottom + FRONT_AISLE + QUEUE_H / 2 - 8,
+      lineX1: ISLAND_LEFT_X,
+      lineX2: ISLAND_RIGHT_X + ISLAND_W,
+      lineY: contentBottom + FRONT_AISLE + QUEUE_H / 2 + 16,
+    },
     zones: ZONES.map((z) => placed.get(z.id)!),
     aisleLabels: [
       // 中央走道每排都標；兩側走道較窄，只標中間那排，避免畫面太擠
