@@ -12,6 +12,7 @@ import { FloorMap } from './components/FloorMap'
 import { Section } from './components/Section'
 import { SessionPicker } from './components/SessionPicker'
 import { ZoneSheet } from './components/ZoneSheet'
+import { useColorMode } from './state/colorModeContext'
 import { useDraft } from './state/useDraft'
 import { useLocalStorage } from './state/useLocalStorage'
 
@@ -26,6 +27,7 @@ function useCustomList(key: string) {
 }
 
 export default function App() {
+  const colorMode = useColorMode()
   const { draft, upsertEntries, removeEntry, toggleZoneTitle, removeTitleEverywhere, setField, reset } = useDraft()
   const [customTags, addCustomTag] = useCustomList(CUSTOM_TAGS_STORAGE_KEY)
   const [customProductTypes, addCustomProductType, removeCustomProductTypeFromList] = useCustomList(CUSTOM_PRODUCT_TYPES_STORAGE_KEY)
@@ -73,7 +75,13 @@ export default function App() {
   return (
     <Container maxWidth="lg" sx={{ pt: 2, pb: 6 }}>
       <Box component="header" sx={{ mb: 2 }}>
-        <Typography variant="h1" sx={{ mt: 0.5, mb: 0.75 }}>{EVENT_TITLE} 現場地圖產生器</Typography>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
+          <Typography variant="h1" sx={{ mt: 0.5, mb: 0.75 }}>{EVENT_TITLE} 現場地圖產生器</Typography>
+          {/* 按鈕上寫的是「按下去會切到哪個模式」 */}
+          <Button size="small" color="inherit" onClick={colorMode.toggle} sx={{ flexShrink: 0, color: 'text.secondary', fontWeight: 600 }}>
+            {colorMode.mode === 'dark' ? '☀️ 日間' : '🌙 黑暗'}
+          </Button>
+        </Box>
         <Typography variant="body2" color="text.secondary">
           點區塊 → 標這層賣什麼、選商品 → 下一步填場次、產生圖片分享。非官方工具，資料只存在你的手機裡。
         </Typography>

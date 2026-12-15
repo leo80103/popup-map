@@ -1,8 +1,8 @@
 import { EVENT_TITLE, HASHTAG, SITE_URL } from '../config'
 import { groupsUsed, type ItemGroup } from '../data/tags'
 import {
-  AISLE_COLOR, AISLE_FONT_SIZE, MAP_COLORS, PILL_RADIUS, PILL_WEIGHT,
-  QUEUE_COLOR, QUEUE_DASH, QUEUE_FONT_SIZE, QUEUE_TEXT, aisleGlyphs, computeMapLayout, fontSpec, type MapLayout,
+  AISLE_FONT_SIZE, MAP_PALETTES, PILL_RADIUS, PILL_WEIGHT,
+  QUEUE_DASH, QUEUE_FONT_SIZE, QUEUE_TEXT, aisleGlyphs, computeMapLayout, fontSpec, type ColorMode, type MapColors, type MapLayout,
 } from '../map/layout'
 import type { Draft } from '../types'
 import { formatDateLabel } from '../util/date'
@@ -12,8 +12,6 @@ export const IMAGE_WIDTH = 1080
 const MIN_IMAGE_HEIGHT = 1350
 
 const PAD = 40
-const BG = '#17142a'
-const GOLD = '#e0b84a'
 /** 地圖下方留給 hashtag／網址那一行的空間 */
 const FOOTER_SPACE = 90
 const FOOTER_OFFSET = 42
@@ -24,8 +22,9 @@ const LEGEND_DOT = 9
 /** 地圖最多縮到這個比例，再小字就看不清楚；還放不下就把圖片加長 */
 const MIN_MAP_SCALE = 0.85
 
-/** 把整張貼文圖畫到 canvas 上，回傳 PNG Blob */
-export async function renderImage(draft: Draft): Promise<Blob> {
+/** 把整張貼文圖畫到 canvas 上，回傳 PNG Blob。配色跟著網頁目前的日間／黑暗模式 */
+export async function renderImage(draft: Draft, mode: ColorMode): Promise<Blob> {
+  const c = MAP_PALETTES[mode]
   await document.fonts?.ready
 
   const map = computeMapLayout(draft)
@@ -43,13 +42,13 @@ export async function renderImage(draft: Draft): Promise<Blob> {
   canvas.height = imageHeight
   const ctx = canvas.getContext('2d')!
 
-  ctx.fillStyle = BG
+  ctx.fillStyle = c.background
   ctx.fillRect(0, 0, IMAGE_WIDTH, imageHeight)
 
-  drawHeader(ctx, draft)
-  drawMap(ctx, map, mapTop, scale)
-  if (legend.length) drawLegend(ctx, legend, mapTop + map.height * scale + LEGEND_SPACE / 2 + 4)
-  drawFooter(ctx, imageHeight - FOOTER_OFFSET)
+  drawHeader(ctx, c, draft)
+  drawMap(ctx, c, map, mapTop, scale)
+  if (legend.length) drawLegend(ctx, c, legend, mapTop + map.height * scale + LEGEND_SPACE / 2 + 4)
+  drawFooter(ctx, c, imageHeight - FOOTER_OFFSET)
 
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('圖片產生失敗'))), 'image/png'),
@@ -62,33 +61,33 @@ function headerHeight(draft: Draft): number {
 }
 
 /** 標題、場次、留言 */
-function drawHeader(ctx: CanvasRenderingContext2D, draft: Draft) {
+function drawHeader(ctx: CanvasRenderingContext2D, c: MapColors, draft: Draft) {
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = MAP_COLORS.text
+  ctx.fillStyle = c.text
   ctx.font = fontSpec(40, 700)
   ctx.fillText(EVENT_TITLE, PAD, 72)
-  ctx.fillStyle = GOLD
+  ctx.fillStyle = c.accent
   ctx.font = fontSpec(36, 700)
   ctx.fillText(`${formatDateLabel(draft.date)} ${draft.session} 場　現場狀況`, PAD, 124)
 
   const note = draft.note.trim()
   if (!note) return
-  ctx.fillStyle = MAP_COLORS.textMuted
+  ctx.fillStyle = c.textMuted
   ctx.font = fontSpec(26)
   ctx.fillText(fitText(ctx, `「${note}」`, IMAGE_WIDTH - PAD * 2), PAD, 172)
 }
 
 /** 畫平面圖：每個區塊的標題與標籤跟網頁上同一份版面計算 */
-function drawMap(ctx: CanvasRenderingContext2D, map: MapLayout, top: number, scale: number) {
+function drawMap(ctx: CanvasRenderingContext2D, c: MapColors, map: MapLayout, top: number, scale: number) {
   const left = (IMAGE_WIDTH - map.width * scale) / 2
 
   ctx.save()
   ctx.translate(left, top)
   ctx.scale(scale, scale)
 
-  ctx.fillStyle = MAP_COLORS.floor
-  ctx.strokeStyle = MAP_COLORS.wall
+  ctx.fillStyle = c.floor
+  ctx.strokeStyle = c.wall
   ctx.lineWidth = 6
   ctx.beginPath()
   ctx.roundRect(6, 6, map.width - 12, map.height - 12, 16)
@@ -97,16 +96,16 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapLayout, top: number, sca
 
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = AISLE_COLOR
+  ctx.fillStyle = c.aisle
   ctx.font = fontSpec(AISLE_FONT_SIZE)
   for (const g of map.aisleLabels.flatMap((label) => aisleGlyphs(label))) ctx.fillText(g.ch, g.x, g.y)
 
   // 排隊線：跟網頁上的 SVG 同一份位置
-  ctx.fillStyle = QUEUE_COLOR
+  ctx.fillStyle = c.queue
   ctx.font = fontSpec(QUEUE_FONT_SIZE, 700)
   ctx.fillText(QUEUE_TEXT, map.queue.textX, map.queue.textY)
   ctx.save()
-  ctx.strokeStyle = QUEUE_COLOR
+  ctx.strokeStyle = c.queue
   ctx.lineWidth = 3
   ctx.lineCap = 'round'
   ctx.setLineDash(QUEUE_DASH)
@@ -118,9 +117,9 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapLayout, top: number, sca
 
   for (const { zone, title, entries, layout } of map.zones) {
     const tagged = !!title || entries.length > 0
-    ctx.fillStyle = tagged ? MAP_COLORS.zoneTagged : MAP_COLORS.zone
+    ctx.fillStyle = tagged ? c.zoneTagged : c.zone
     // 跟畫面上的地圖一樣：設定過的櫃位框線才變金黃色
-    ctx.strokeStyle = tagged ? MAP_COLORS.zoneActive : MAP_COLORS.zoneStroke
+    ctx.strokeStyle = tagged ? c.zoneActive : c.zoneStroke
     ctx.lineWidth = tagged ? 3 : 2
     ctx.beginPath()
     ctx.roundRect(zone.x, zone.y, zone.w, zone.h, 8)
@@ -129,7 +128,7 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapLayout, top: number, sca
 
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillStyle = layout.titleColor
+    ctx.fillStyle = layout.titleMuted ? c.textMuted : c.text
     ctx.font = fontSpec(layout.titleSize, layout.titleWeight)
     for (const line of layout.titleLines) ctx.fillText(line.text, line.x, line.y)
 
@@ -139,7 +138,7 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapLayout, top: number, sca
       ctx.beginPath()
       ctx.roundRect(p.x, p.y, p.w, p.h, PILL_RADIUS)
       ctx.fill()
-      ctx.fillStyle = MAP_COLORS.pillText
+      ctx.fillStyle = c.pillText
       for (const line of p.lines) ctx.fillText(line.text, line.x, line.y + 1)
     }
   }
@@ -147,7 +146,7 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapLayout, top: number, sca
 }
 
 /** 顏色圖例：● 主角群 ● 柱 …（只列這張圖有用到的組），置中排成一行 */
-function drawLegend(ctx: CanvasRenderingContext2D, groups: ItemGroup[], y: number) {
+function drawLegend(ctx: CanvasRenderingContext2D, c: MapColors, groups: ItemGroup[], y: number) {
   ctx.font = fontSpec(LEGEND_FONT_SIZE, 600)
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
@@ -159,20 +158,20 @@ function drawLegend(ctx: CanvasRenderingContext2D, groups: ItemGroup[], y: numbe
     ctx.beginPath()
     ctx.arc(x + LEGEND_DOT, y, LEGEND_DOT, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillStyle = MAP_COLORS.textMuted
+    ctx.fillStyle = c.textMuted
     ctx.fillText(item.label, x + LEGEND_DOT * 2 + 10, y)
     x += item.w + GAP
   }
 }
 
-function drawFooter(ctx: CanvasRenderingContext2D, y: number) {
+function drawFooter(ctx: CanvasRenderingContext2D, c: MapColors, y: number) {
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
-  ctx.fillStyle = GOLD
+  ctx.fillStyle = c.accent
   ctx.font = fontSpec(30, 700)
   ctx.fillText(HASHTAG, PAD, y)
   ctx.textAlign = 'right'
-  ctx.fillStyle = MAP_COLORS.textMuted
+  ctx.fillStyle = c.textMuted
   ctx.font = fontSpec(22)
   ctx.fillText(`非官方｜${SITE_URL}`, IMAGE_WIDTH - PAD, y)
 }

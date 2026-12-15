@@ -5,6 +5,7 @@ import Snackbar from '@mui/material/Snackbar'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { useTheme } from '@mui/material/styles'
 import { useEffect, useMemo, useState } from 'react'
 import { buildCaption } from '../export/caption'
 import { renderImage } from '../export/renderImage'
@@ -25,12 +26,14 @@ export function ExportPanel({ draft }: Props) {
   const [blob, setBlob] = useState<Blob | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  // 匯出圖片的配色跟著目前的日間／黑暗模式，看到什麼就分享什麼
+  const mode = useTheme().palette.mode
 
   // 標註一改就重畫預覽圖；稍微延遲，避免連點時一直重畫
   useEffect(() => {
     let cancelled = false
     const timer = setTimeout(async () => {
-      const b = await renderImage(draft)
+      const b = await renderImage(draft, mode)
       if (cancelled) return
       setBlob(b)
       setPreviewUrl((old) => {
@@ -42,7 +45,7 @@ export function ExportPanel({ draft }: Props) {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [draft])
+  }, [draft, mode])
 
   const fileName = `popup-map-${draft.date}-${draft.session.replace(':', '')}.png`
   const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null

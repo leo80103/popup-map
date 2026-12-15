@@ -5,18 +5,66 @@ import { arrangeZones, type MapGeometry } from '../data/zones'
 import type { Draft, Entry, Zone } from '../types'
 import { zoneTitleText } from '../util/zoneTitle'
 
-export const MAP_COLORS = {
-  floor: '#24203a',
-  wall: '#4a4470',
-  zone: '#3a3460',
-  zoneTagged: '#463d7c',
+export type ColorMode = 'light' | 'dark'
+
+/** 平面圖與匯出圖片用的顏色；網頁其他部分的顏色在 src/theme.ts（兩邊的值要一起調） */
+export interface MapColors {
+  /** 整張匯出圖片的底色（跟網頁背景同色） */
+  background: string
+  floor: string
+  wall: string
+  zone: string
+  zoneTagged: string
   /** 還沒點過、沒設定的櫃位用這個中性框線色 */
-  zoneStroke: '#5d5690',
-  /** 點選中或設定過的櫃位框線（跟介面主色同一個金黃色） */
-  zoneActive: '#e0b84a',
-  text: '#ece8ff',
-  textMuted: '#8f88b8',
-  pillText: '#15121f',
+  zoneStroke: string
+  /** 點選中或設定過的櫃位框線 */
+  zoneActive: string
+  text: string
+  textMuted: string
+  pillText: string
+  aisle: string
+  queue: string
+  /** 圖片上的金色字（場次、hashtag） */
+  accent: string
+  /** 滑鼠移到櫃位上時的亮度變化：深色底變亮、淺色底變暗才看得出來 */
+  hoverBrightness: number
+}
+
+export const MAP_PALETTES: Record<ColorMode, MapColors> = {
+  // 日間（預設）：米白底、淡黃櫃位、深棕字，參考現場平面圖的配色
+  light: {
+    background: '#f7f3ea',
+    floor: '#fffdf7',
+    wall: '#d8ccb0',
+    zone: '#f3eee2',
+    zoneTagged: '#fbe7a8',
+    zoneStroke: '#d2c4a4',
+    zoneActive: '#c08a10',
+    text: '#2b2418',
+    textMuted: '#8a7d63',
+    pillText: '#15121f',
+    aisle: '#ab9d7f',
+    queue: '#b07d0c',
+    accent: '#a8790c',
+    hoverBrightness: 0.95,
+  },
+  // 黑暗：深紫底、金色
+  dark: {
+    background: '#17142a',
+    floor: '#24203a',
+    wall: '#4a4470',
+    zone: '#3a3460',
+    zoneTagged: '#463d7c',
+    zoneStroke: '#5d5690',
+    zoneActive: '#e0b84a',
+    text: '#ece8ff',
+    textMuted: '#8f88b8',
+    pillText: '#15121f',
+    aisle: '#7a73a8',
+    queue: '#e0b84a',
+    accent: '#e0b84a',
+    hoverBrightness: 1.25,
+  },
 }
 
 export const FONT_FAMILY = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif'
@@ -66,14 +114,12 @@ export function wrapChars(text: string, maxWidth: number, size: number, weight =
 
 export const AISLE_TEXT = '走道'
 export const AISLE_FONT_SIZE = 20
-export const AISLE_COLOR = '#7a73a8'
 
 // ---- 排隊線 ----
 
 /** 排隊的人面向地圖上方（櫃位那側），跟現場手繪地圖的「排隊（面向↑）」一樣 */
 export const QUEUE_TEXT = '排隊（面向 ↑）'
 export const QUEUE_FONT_SIZE = 26
-export const QUEUE_COLOR = '#e0b84a'
 export const QUEUE_DASH = [14, 10]
 
 /**
@@ -113,7 +159,8 @@ export interface Pill {
 export interface ZoneLayout {
   titleLines: TextLine[]
   titleSize: number
-  titleColor: string
+  /** 沒標「賣什麼」時，標題是淡色的位置名稱 */
+  titleMuted: boolean
   titleWeight: number
   pills: Pill[]
   pillSize: number
@@ -216,7 +263,7 @@ export function computeZoneLayout(zone: Zone, title: string | undefined, entries
   return {
     titleLines,
     titleSize,
-    titleColor: hasTitle ? MAP_COLORS.text : MAP_COLORS.textMuted,
+    titleMuted: !hasTitle,
     titleWeight,
     pills,
     pillSize: PILL_SIZE,

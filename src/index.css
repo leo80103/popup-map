@@ -1,5 +1,5 @@
 /* 介面元件都改用 MUI（樣式在 src/theme.ts 和各元件的 sx）；這裡只剩自己畫的 SVG 平面圖 */
 .floor-map { width: 100%; height: auto; display: block; user-select: none; -webkit-tap-highlight-color: transparent; }
 .floor-map .zone { cursor: pointer; }
-.floor-map .zone:focus-visible { outline: none; }
-.floor-map .zone:hover > rect:first-child, .floor-map .zone:focus-visible > rect:first-child { filter: brightness(1.25); }
+.floor-map .zone:focus, .floor-map .zone:focus-visible { outline: none; }
+.floor-map .zone:hover > rect:first-child, .floor-map .zone:focus-visible > rect:first-child { filter: brightness(var(--hover-brightness, 1.25)); }
