@@ -174,7 +174,7 @@ function drawFooter(ctx: CanvasRenderingContext2D, y: number) {
   ctx.textAlign = 'right'
   ctx.fillStyle = MAP_COLORS.textMuted
   ctx.font = fontSpec(22)
-  ctx.fillText(`非官方・網友現場回報｜${SITE_URL}`, IMAGE_WIDTH - PAD, y)
+  ctx.fillText(`非官方｜${SITE_URL}`, IMAGE_WIDTH - PAD, y)
 }
 
 /** 一行放不下就截斷 */
