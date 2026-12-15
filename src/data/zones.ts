@@ -5,13 +5,16 @@ import type { Zone } from '../types'
 // 櫃子之間保留走道，看圖的人才分得出哪幾層是同一座中島、要從哪裡繞過去。
 
 const EDGE = 20 // 地圖外框到牆櫃的距離
-const WALL_W = 130 // 左右牆櫃寬度
-const SIDE_AISLE = 45 // 牆櫃與中島之間的走道
-const CENTER_AISLE = 70 // 左右兩列中島之間的走道
+const WALL_W = 100 // 左右牆櫃寬度
+const SIDE_AISLE = 36 // 牆櫃與中島之間的走道
+const CENTER_AISLE = 60 // 左右兩列中島之間的走道
 const ROW_AISLE = 60 // 前後兩排中島之間的走道
-const ISLAND_W = 310
+const SIDE_W = 100 // 中島左邊那一小格（側面）的寬度
+const SIDE_GAP = 6 // 側面與後層／前層之間（同一座櫃子，只留一條細縫）
+const LAYER_W = 248 // 中島後層／前層的寬度
+const ISLAND_W = SIDE_W + SIDE_GAP + LAYER_W
 const LAYER_H = 125
-const LAYER_GAP = 6 // 同一座中島前後兩層之間（同一座櫃子，只留一條細縫）
+const LAYER_GAP = 6 // 同一座中島前後兩層之間
 const BACK_WALL_H = 90
 const BACK_AISLE = 60 // 後牆與第一排中島之間的走道
 const FRONT_AISLE = 80 // 最後一排中島到入口側的走道
@@ -25,46 +28,52 @@ const FIRST_ROW_Y = EDGE + BACK_WALL_H + BACK_AISLE
 const ISLAND_ROW_Y = [0, 1, 2].map((i) => FIRST_ROW_Y + i * (ISLAND_H + ROW_AISLE))
 const LAST_ROW_BOTTOM = ISLAND_ROW_Y[2] + ISLAND_H
 
-export const MAP_WIDTH = RIGHT_WALL_X + WALL_W + EDGE
+export const MAP_WIDTH = RIGHT_WALL_X + WALL_W + EDGE // = 1080，跟匯出圖片同寬
 
-/** 中島：每座分後層（靠後牆）與前層（靠入口），跟現場的雙層櫃一樣 */
+/**
+ * 中島：左邊一小格直的「側面」，右邊分後層（靠後牆）與前層（靠入口）。
+ * 左右兩列中島的側面都在左邊（照現場配置，不是鏡像）。
+ */
 function island(side: '左' | '右', row: number): Zone[] {
   const x = side === '左' ? ISLAND_LEFT_X : ISLAND_RIGHT_X
+  const layerX = x + SIDE_W + SIDE_GAP
   const y = ISLAND_ROW_Y[row - 1]
   const id = `island-${side === '左' ? 'l' : 'r'}${row}`
   return [
-    { id: `${id}-back`, name: `中島 ${side}${row}・後層`, x, y, w: ISLAND_W, h: LAYER_H },
-    { id: `${id}-front`, name: `中島 ${side}${row}・前層`, x, y: y + LAYER_H + LAYER_GAP, w: ISLAND_W, h: LAYER_H },
-  ]
-}
-
-/** 左右牆櫃分前後兩段，以第二排中島的中間為界 */
-const WALL_SPLIT_Y = ISLAND_ROW_Y[1] + ISLAND_H / 2
-const WALL_SEGMENT_GAP = 16
-
-function wall(side: '左' | '右'): Zone[] {
-  const x = side === '左' ? EDGE : RIGHT_WALL_X
-  const id = side === '左' ? 'left' : 'right'
-  return [
-    { id: `${id}-back`, name: `${side}牆・後段`, x, y: FIRST_ROW_Y, w: WALL_W, h: WALL_SPLIT_Y - FIRST_ROW_Y - WALL_SEGMENT_GAP / 2 },
-    { id: `${id}-front`, name: `${side}牆・前段`, x, y: WALL_SPLIT_Y + WALL_SEGMENT_GAP / 2, w: WALL_W, h: LAST_ROW_BOTTOM - WALL_SPLIT_Y - WALL_SEGMENT_GAP / 2 },
+    { id: `${id}-side`, name: `中島 ${side}${row}・側面`, x, y, w: SIDE_W, h: ISLAND_H },
+    { id: `${id}-back`, name: `中島 ${side}${row}・後層`, x: layerX, y, w: LAYER_W, h: LAYER_H },
+    { id: `${id}-front`, name: `中島 ${side}${row}・前層`, x: layerX, y: y + LAYER_H + LAYER_GAP, w: LAYER_W, h: LAYER_H },
   ]
 }
 
 export const ZONES: Zone[] = [
-  // 後牆（跟兩列中島對齊）
-  { id: 'back-left', name: '後牆（左）', x: ISLAND_LEFT_X, y: EDGE, w: ISLAND_W, h: BACK_WALL_H },
-  { id: 'back-right', name: '後牆（右）', x: ISLAND_RIGHT_X, y: EDGE, w: ISLAND_W, h: BACK_WALL_H },
+  // 後牆：一整條，橫跨兩列中島
+  { id: 'back', name: '後牆', x: ISLAND_LEFT_X, y: EDGE, w: ISLAND_W * 2 + CENTER_AISLE, h: BACK_WALL_H },
 
-  ...wall('左'),
+  // 左牆：一整條
+  { id: 'left', name: '左牆', x: EDGE, y: FIRST_ROW_Y, w: WALL_W, h: LAST_ROW_BOTTOM - FIRST_ROW_Y },
 
   // 中島 3 排 × 2 列
   ...island('左', 1), ...island('右', 1),
   ...island('左', 2), ...island('右', 2),
   ...island('左', 3), ...island('右', 3),
 
-  ...wall('右'),
+  // 右牆：一整條
+  { id: 'right', name: '右牆', x: RIGHT_WALL_X, y: FIRST_ROW_Y, w: WALL_W, h: LAST_ROW_BOTTOM - FIRST_ROW_Y },
 ]
+
+/**
+ * 舊版平面圖的區塊 id → 新版 id。
+ * 舊版後牆分左右、牆櫃分前後段；新版各合成一整條，讀舊草稿時把內容合併過去。
+ */
+export const LEGACY_ZONE_IDS: Record<string, string> = {
+  'back-left': 'back',
+  'back-right': 'back',
+  'left-back': 'left',
+  'left-front': 'left',
+  'right-back': 'right',
+  'right-front': 'right',
+}
 
 /** 走道上的「走道」字樣：直的走道直排，橫的走道橫排 */
 export interface AisleLabel {
@@ -108,39 +117,32 @@ export function arrangeZones(needHeight: (zone: Zone) => number): MapGeometry {
   const place = (id: string, y: number, h: number) => placed.set(id, { ...byId.get(id)!, y, h })
 
   // 後牆
-  const backWallH = Math.max(need('back-left'), need('back-right'))
-  place('back-left', EDGE, backWallH)
-  place('back-right', EDGE, backWallH)
+  const backWallH = need('back')
+  place('back', EDGE, backWallH)
 
-  // 中島：一排一排往下排
+  // 中島：一排一排往下排。側面跟整座中島一樣高；側面放不下時，把前層拉長來配合
   const firstRowY = EDGE + backWallH + BACK_AISLE
   let y = firstRowY
   const rows = [1, 2, 3].map((row) => {
     const backH = Math.max(need(`island-l${row}-back`), need(`island-r${row}-back`))
-    const frontH = Math.max(need(`island-l${row}-front`), need(`island-r${row}-front`))
+    const sideH = Math.max(need(`island-l${row}-side`), need(`island-r${row}-side`))
+    const frontH = Math.max(need(`island-l${row}-front`), need(`island-r${row}-front`), sideH - backH - LAYER_GAP)
     const top = y
+    const h = backH + LAYER_GAP + frontH
     for (const side of ['l', 'r']) {
+      place(`island-${side}${row}-side`, top, h)
       place(`island-${side}${row}-back`, top, backH)
       place(`island-${side}${row}-front`, top + backH + LAYER_GAP, frontH)
     }
-    const h = backH + LAYER_GAP + frontH
     y += h + ROW_AISLE
     return { top, h }
   })
   const islandsBottom = rows[2].top + rows[2].h
 
-  // 牆櫃：後段原本到第二排中島的中間為止，放不下就往下長
-  const naturalSplit = rows[1].top + rows[1].h / 2
-  const walls = (['left', 'right'] as const).map((id) => {
-    const backH = Math.max(naturalSplit - WALL_SEGMENT_GAP / 2 - firstRowY, need(`${id}-back`))
-    const frontY = firstRowY + backH + WALL_SEGMENT_GAP
-    return { id, backH, frontY, bottom: frontY + need(`${id}-front`) }
-  })
-  const contentBottom = Math.max(islandsBottom, ...walls.map((w) => w.bottom))
-  for (const w of walls) {
-    place(`${w.id}-back`, firstRowY, w.backH)
-    place(`${w.id}-front`, w.frontY, contentBottom - w.frontY)
-  }
+  // 牆櫃：從第一排中島頂端到最後一排底端；放不下就往下長，整張地圖跟著變長
+  const contentBottom = Math.max(islandsBottom, firstRowY + need('left'), firstRowY + need('right'))
+  place('left', firstRowY, contentBottom - firstRowY)
+  place('right', firstRowY, contentBottom - firstRowY)
 
   const rowCenters = rows.map((r) => r.top + r.h / 2)
   const horizontalAisleY = [

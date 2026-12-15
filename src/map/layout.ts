@@ -23,6 +23,9 @@ export const FONT_FAMILY = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei",
 
 const PAD = 8
 const TITLE_SIZE = 26
+// 窄的區塊（牆櫃、中島側面）標題縮小一點，四個字的「原畫掛軸」才不會被切成兩行
+const NARROW_TITLE_SIZE = 20
+const NARROW_ZONE_W = 150
 const PLACEHOLDER_SIZE = 18
 export const PILL_SIZE = 22
 export const PILL_WEIGHT = 600
@@ -158,11 +161,12 @@ function wrapTitle(text: string, maxWidth: number, size: number, weight: number)
 export function computeZoneLayout(zone: Zone, title: string | undefined, entries: Entry[]): ZoneLayout {
   const innerW = zone.w - PAD * 2
   const hasTitle = !!title
-  const titleSize = hasTitle ? TITLE_SIZE : PLACEHOLDER_SIZE
+  const titleSize = !hasTitle ? PLACEHOLDER_SIZE : zone.w < NARROW_ZONE_W ? NARROW_TITLE_SIZE : TITLE_SIZE
   const titleWeight = hasTitle ? 700 : 400
   const lineH = titleSize * 1.15
 
-  const lines = hasTitle ? wrapTitle(title!, innerW, titleSize, titleWeight) : wrapChars(zone.name, innerW, titleSize, titleWeight)
+  // 位置名稱也用 wrapTitle，窄區塊才會折成「中島 左1／側面」，而不是第二行開頭是「・」
+  const lines = wrapTitle(hasTitle ? title! : zone.name, innerW, titleSize, titleWeight)
   const titleTop = zone.y + PAD
   const titleLines = lines.map((text, i) => ({ text, x: zone.x + zone.w / 2, y: titleTop + i * lineH + lineH / 2 }))
   const pillsTop = titleTop + lines.length * lineH + 2

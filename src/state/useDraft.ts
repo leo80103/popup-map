@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { LEGACY_ZONE_IDS } from '../data/zones'
 import type { Draft, Entry, StatusId } from '../types'
 import { defaultSession, todayInSite } from '../util/date'
 import { useLocalStorage } from './useLocalStorage'
@@ -21,13 +22,33 @@ function reviveZoneTitles(saved: Record<string, string | string[]> | undefined):
 }
 
 /**
+ * 平面圖改版後，舊區塊（例如分左右的後牆）的內容合併到新區塊，
+ * 已經標好的人更新網站後資料不會不見；重複的標題／商品只留一個。
+ */
+function migrateZones<T>(byZone: Record<string, T[]>, key: (v: T) => string): Record<string, T[]> {
+  const out: Record<string, T[]> = {}
+  for (const [zoneId, list] of Object.entries(byZone)) {
+    const target = LEGACY_ZONE_IDS[zoneId] ?? zoneId
+    const merged = [...(out[target] ?? [])]
+    for (const v of list) if (!merged.some((m) => key(m) === key(v))) merged.push(v)
+    if (merged.length) out[target] = merged
+  }
+  return out
+}
+
+/**
  * 打開頁面時，日期和梯次一律重設成「今天、現在這個小時」。
  * 同一天的標註保留（不定時補貨時可以接著改）；隔天打開就從空白開始。
  */
 function reviveDraft(saved: Draft): Draft {
   const fresh = emptyDraft()
   if (saved.date !== fresh.date) return fresh
-  return { ...fresh, zoneTitles: reviveZoneTitles(saved.zoneTitles), entries: saved.entries ?? {}, note: saved.note ?? '' }
+  return {
+    ...fresh,
+    zoneTitles: migrateZones(reviveZoneTitles(saved.zoneTitles), (t) => t),
+    entries: migrateZones(saved.entries ?? {}, (e: Entry) => e.item),
+    note: saved.note ?? '',
+  }
 }
 
 export function useDraft() {
