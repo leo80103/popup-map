@@ -85,9 +85,10 @@ export default function App() {
           <Box component="main" sx={{ display: 'grid', gap: 2, gridTemplateColumns: { md: 'minmax(0, 3fr) minmax(0, 2fr)' }, alignItems: 'start' }}>
             <Box
               sx={{
-                // 電腦版地圖 sticky；地圖被標註撐高、超過視窗時在左欄裡面捲動，不縮小地圖
+                // 電腦版地圖 sticky，而且整張圖一定塞進視窗高度：地圖被標註撐高時等比例縮小，
+                // 不出現捲動軸，編輯右邊時永遠看得到整張地圖
                 position: { md: 'sticky' }, top: { md: 16 },
-                maxHeight: { md: 'calc(100vh - 32px)' }, overflowY: { md: 'auto' },
+                '& .floor-map': { maxHeight: { md: 'calc(100vh - 32px)' } },
               }}
             >
               <FloorMap draft={draft} selectedZoneId={selectedZoneId} onSelectZone={setSelectedZoneId} />
