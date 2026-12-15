@@ -4,7 +4,7 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
-import { PRESET_ITEM_GROUPS, PRESET_PRODUCT_TYPES } from '../data/tags'
+import { CUSTOM_ITEM_COLOR, CUSTOM_ITEM_GROUP_LABEL, PRESET_ITEM_GROUPS, PRESET_PRODUCT_TYPES, type ItemGroup } from '../data/tags'
 import { ChipGroup } from './ChipGroup'
 import { TagChip } from './TagChip'
 import type { Entry, StatusId, Zone } from '../types'
@@ -60,8 +60,8 @@ export function ZoneSheet({
 }: Props) {
   // 自訂的「賣什麼」獨立成一組；跟預設重複的不另外列
   const ownProductTypes = customProductTypes.filter((t) => !PRESET_PRODUCT_TYPES.includes(t))
-  const groups = customTags.length
-    ? [...PRESET_ITEM_GROUPS, { label: '我的自訂標籤', items: customTags }]
+  const groups: ItemGroup[] = customTags.length
+    ? [...PRESET_ITEM_GROUPS, { label: CUSTOM_ITEM_GROUP_LABEL, items: customTags, color: CUSTOM_ITEM_COLOR }]
     : PRESET_ITEM_GROUPS
   const existing = new Set(entries.map((e) => e.item))
 
@@ -109,7 +109,7 @@ export function ZoneSheet({
 
       <StepTitle>② 有哪些商品？（可多選，再點一次取消）</StepTitle>
       {groups.map((g) => (
-        <ChipGroup key={g.label} label={g.label}>
+        <ChipGroup key={g.label} label={g.label} color={g.color}>
           {g.items.map((item) => (
             <TagChip key={item} label={item} selected={existing.has(item)} onClick={() => toggle(item)} />
           ))}

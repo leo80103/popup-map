@@ -1,4 +1,5 @@
 import { EVENT_TITLE, HASHTAG, SITE_URL } from '../config'
+import { groupsUsed, type ItemGroup } from '../data/tags'
 import {
   AISLE_COLOR, AISLE_FONT_SIZE, MAP_COLORS, PILL_RADIUS, PILL_WEIGHT,
   QUEUE_COLOR, QUEUE_DASH, QUEUE_FONT_SIZE, QUEUE_TEXT, aisleGlyphs, computeMapLayout, fontSpec, type MapLayout,
@@ -16,6 +17,10 @@ const GOLD = '#e0b84a'
 /** 地圖下方留給 hashtag／網址那一行的空間 */
 const FOOTER_SPACE = 90
 const FOOTER_OFFSET = 42
+/** 有商品標籤時，地圖下方加一行顏色圖例 */
+const LEGEND_SPACE = 56
+const LEGEND_FONT_SIZE = 24
+const LEGEND_DOT = 9
 /** 地圖最多縮到這個比例，再小字就看不清楚；還放不下就把圖片加長 */
 const MIN_MAP_SCALE = 0.85
 
@@ -25,11 +30,13 @@ export async function renderImage(draft: Draft): Promise<Blob> {
 
   const map = computeMapLayout(draft)
   const mapTop = headerHeight(draft)
+  const legend = groupsUsed(Object.values(draft.entries).flat().map((e) => e.item))
+  const bottomSpace = FOOTER_SPACE + (legend.length ? LEGEND_SPACE : 0)
   // 先試著塞進 4:5；塞不下就縮小地圖，但不小於 MIN_MAP_SCALE，再不夠就加長圖片
   const fitWidth = (IMAGE_WIDTH - 24 * 2) / map.width
-  const fitHeight = (MIN_IMAGE_HEIGHT - FOOTER_SPACE - mapTop) / map.height
+  const fitHeight = (MIN_IMAGE_HEIGHT - bottomSpace - mapTop) / map.height
   const scale = Math.max(MIN_MAP_SCALE, Math.min(fitWidth, fitHeight))
-  const imageHeight = Math.max(MIN_IMAGE_HEIGHT, Math.ceil(mapTop + map.height * scale + FOOTER_SPACE))
+  const imageHeight = Math.max(MIN_IMAGE_HEIGHT, Math.ceil(mapTop + map.height * scale + bottomSpace))
 
   const canvas = document.createElement('canvas')
   canvas.width = IMAGE_WIDTH
@@ -41,6 +48,7 @@ export async function renderImage(draft: Draft): Promise<Blob> {
 
   drawHeader(ctx, draft)
   drawMap(ctx, map, mapTop, scale)
+  if (legend.length) drawLegend(ctx, legend, mapTop + map.height * scale + LEGEND_SPACE / 2 + 4)
   drawFooter(ctx, imageHeight - FOOTER_OFFSET)
 
   return new Promise((resolve, reject) =>
@@ -136,6 +144,25 @@ function drawMap(ctx: CanvasRenderingContext2D, map: MapLayout, top: number, sca
     }
   }
   ctx.restore()
+}
+
+/** 顏色圖例：● 主角群 ● 柱 …（只列這張圖有用到的組），置中排成一行 */
+function drawLegend(ctx: CanvasRenderingContext2D, groups: ItemGroup[], y: number) {
+  ctx.font = fontSpec(LEGEND_FONT_SIZE, 600)
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  const GAP = 28
+  const items = groups.map((g) => ({ ...g, w: LEGEND_DOT * 2 + 10 + ctx.measureText(g.label).width }))
+  let x = (IMAGE_WIDTH - (items.reduce((s, i) => s + i.w, 0) + GAP * (items.length - 1))) / 2
+  for (const item of items) {
+    ctx.fillStyle = item.color
+    ctx.beginPath()
+    ctx.arc(x + LEGEND_DOT, y, LEGEND_DOT, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = MAP_COLORS.textMuted
+    ctx.fillText(item.label, x + LEGEND_DOT * 2 + 10, y)
+    x += item.w + GAP
+  }
 }
 
 function drawFooter(ctx: CanvasRenderingContext2D, y: number) {

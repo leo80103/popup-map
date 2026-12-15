@@ -171,25 +171,6 @@ export function arrangeZones(needHeight: (zone: Zone) => number): MapGeometry {
   }
 }
 
-/**
- * 每個櫃位各自的顏色（點過或標註過才會用上；右側標註面板的框線也用同一色）。
- * 色相用黃金角（≈137.5°）依序跳著取，讓地圖上相鄰的櫃位顏色差很多；
- * 並避開 35°–70° 的金黃色，免得跟介面主色（金色按鈕）混在一起。
- */
-const GOLDEN_ANGLE = 137.508
-const RESERVED_HUE_START = 35
-const RESERVED_HUE_END = 70
-const ZONE_STROKE_COLORS: Record<string, string> = Object.fromEntries(
-  ZONES.map((zone, i) => {
-    const hue = (RESERVED_HUE_END + ((i * GOLDEN_ANGLE) % (360 - (RESERVED_HUE_END - RESERVED_HUE_START)))) % 360
-    return [zone.id, `hsl(${hue.toFixed(1)}, 70%, 62%)`]
-  }),
-)
-
-export function zoneStrokeColor(zoneId: string): string {
-  return ZONE_STROKE_COLORS[zoneId]
-}
-
 export function zoneById(id: string): Zone | undefined {
   return ZONES.find((z) => z.id === id)
 }

@@ -1,6 +1,7 @@
 // 平面圖的配色與版面計算：網頁上的 SVG 和匯出圖片的 canvas 共用同一份計算結果，兩邊才會長得一樣
 
-import { arrangeZones, zoneStrokeColor, type MapGeometry } from '../data/zones'
+import { itemColor, sortByGroup } from '../data/tags'
+import { arrangeZones, type MapGeometry } from '../data/zones'
 import type { Draft, Entry, Zone } from '../types'
 import { zoneTitleText } from '../util/zoneTitle'
 
@@ -152,7 +153,7 @@ function wrapTitle(text: string, maxWidth: number, size: number, weight: number)
  * 算出區塊裡的標題與標籤位置。內容一律全部顯示（要截圖分享，不能有「…」或「+N」），
  * 放不下就回報 neededHeight，由 arrangeZones 把區塊撐高。
  * 標題：使用者標了「賣什麼」就用大字顯示；沒標就用淡色小字顯示位置名稱。
- * 標籤：只顯示商品名稱，照加入順序由上往下、由左往右排，每一列置中。
+ * 標籤：只顯示商品名稱，依組別排序（同色排在一起），由上往下、由左往右排，每一列置中。
  */
 export function computeZoneLayout(zone: Zone, title: string | undefined, entries: Entry[]): ZoneLayout {
   const innerW = zone.w - PAD * 2
@@ -167,13 +168,13 @@ export function computeZoneLayout(zone: Zone, title: string | undefined, entries
   const pillsTop = titleTop + lines.length * lineH + 2
 
   // 先量好每顆膠囊（名字太長就折行），再分成一列一列
-  const pillColor = zoneStrokeColor(zone.id)
   const maxTextW = innerW - PILL_PAD_X * 2
-  const sized = entries.map((e) => {
+  const sized = sortByGroup(entries, (e) => e.item).map((e) => {
+    const color = itemColor(e.item)
     const texts = wrapChars(e.item, maxTextW, PILL_SIZE, PILL_WEIGHT)
     const w = Math.max(...texts.map((t) => measure(t, PILL_SIZE, PILL_WEIGHT))) + PILL_PAD_X * 2
     const h = PILL_H + (texts.length - 1) * PILL_LINE_H
-    return { texts, w, h }
+    return { texts, w, h, color }
   })
   const rows: (typeof sized)[] = []
   let rowW = 0
@@ -199,7 +200,7 @@ export function computeZoneLayout(zone: Zone, title: string | undefined, entries
       const top = y + (rowH - p.h) / 2
       const firstLineY = top + PILL_H / 2
       pills.push({
-        x, y: top, w: p.w, h: p.h, color: pillColor,
+        x, y: top, w: p.w, h: p.h, color: p.color,
         lines: p.texts.map((text, i) => ({ text, x: x + p.w / 2, y: firstLineY + i * PILL_LINE_H })),
       })
       x += p.w + PILL_GAP
