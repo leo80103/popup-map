@@ -77,6 +77,21 @@ export function useDraft() {
     [setDraft],
   )
 
+  /** 自訂類型被刪掉時，所有區塊也一起拿掉這個標題 */
+  const removeTitleEverywhere = useCallback(
+    (title: string) => {
+      setDraft((d) => {
+        const zoneTitles: Draft['zoneTitles'] = {}
+        for (const [zoneId, list] of Object.entries(d.zoneTitles)) {
+          const next = list.filter((t) => t !== title)
+          if (next.length) zoneTitles[zoneId] = next
+        }
+        return { ...d, zoneTitles }
+      })
+    },
+    [setDraft],
+  )
+
   const setField = useCallback(
     <K extends 'date' | 'session' | 'note'>(key: K, value: Draft[K]) => {
       setDraft((d) => ({ ...d, [key]: value }))
@@ -87,5 +102,5 @@ export function useDraft() {
   /** 清空標註，日期與梯次重設為現在 */
   const reset = useCallback(() => setDraft(emptyDraft()), [setDraft])
 
-  return { draft, upsertEntries, removeEntry, toggleZoneTitle, setField, reset }
+  return { draft, upsertEntries, removeEntry, toggleZoneTitle, removeTitleEverywhere, setField, reset }
 }

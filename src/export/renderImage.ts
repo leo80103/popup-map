@@ -45,12 +45,12 @@ export async function renderImage(draft: Draft): Promise<Blob> {
   )
 }
 
-/** 地圖從哪個 y 開始畫：有「想說的話」就多一行 */
+/** 地圖從哪個 y 開始畫：有留言就多一行 */
 function headerHeight(draft: Draft): number {
   return draft.note.trim() ? 194 : 152
 }
 
-/** 標題、場次、想說的話 */
+/** 標題、場次、留言 */
 function drawHeader(ctx: CanvasRenderingContext2D, draft: Draft) {
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'

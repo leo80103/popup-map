@@ -1,13 +1,24 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import CircularProgress from '@mui/material/CircularProgress'
+import Snackbar from '@mui/material/Snackbar'
+import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 import { useEffect, useMemo, useState } from 'react'
 import { buildCaption } from '../export/caption'
 import { renderImage } from '../export/renderImage'
 import type { Draft } from '../types'
+import { Section } from './Section'
 
 interface Props {
   draft: Draft
 }
 
 const PREVIEW_DEBOUNCE_MS = 250
+
+/** 手機（觸控為主的裝置）。用來決定「存到相簿」還是「下載圖片」 */
+const isTouchDevice = () => window.matchMedia('(pointer: coarse)').matches
 
 export function ExportPanel({ draft }: Props) {
   const caption = useMemo(() => buildCaption(draft), [draft])
@@ -37,10 +48,10 @@ export function ExportPanel({ draft }: Props) {
   const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null
   const canShareFile = !!file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })
 
-  const flash = (text: string) => {
-    setMessage(text)
-    setTimeout(() => setMessage(''), 2500)
-  }
+  // 手機上「下載」會存進「檔案」App 而不是相簿，所以改走分享選單（iPhone 會有「儲存影像」）
+  const saveToPhotos = canShareFile && isTouchDevice()
+
+  const flash = (text: string) => setMessage(text)
 
   const copyCaption = async () => {
     try {
@@ -63,6 +74,22 @@ export function ExportPanel({ draft }: Props) {
     }
   }
 
+  /**
+   * 存到相簿：分享時只帶圖片、不帶文字，iPhone 的分享選單才會出現「儲存影像」（存進照片 App）；
+   * Android 會出現「儲存到裝置」或直接交給相簿 App。
+   */
+  const savePhoto = async () => {
+    if (!file) return
+    try {
+      await navigator.share({ files: [file] })
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') {
+        flash('沒辦法開啟儲存選單，改用下載')
+        download()
+      }
+    }
+  }
+
   const download = () => {
     if (!previewUrl) return
     const a = document.createElement('a')
@@ -72,23 +99,54 @@ export function ExportPanel({ draft }: Props) {
   }
 
   return (
-    <section className="panel">
-      <h2 className="panel__title">預覽與分享</h2>
+    <Section title="預覽與分享">
       {previewUrl
-        ? <img className="preview" src={previewUrl} alt="要分享的地圖圖片預覽" />
-        : <div className="preview preview--loading">產生中…</div>}
+        ? (
+          <Box
+            component="img" src={previewUrl} alt="要分享的地圖圖片預覽"
+            sx={{ width: '100%', height: 'auto', display: 'block', borderRadius: 1, border: 1, borderColor: 'divider' }}
+          />
+        )
+        : (
+          // 圖片高度會隨標註變長；只有「產生中」的佔位框用 4:5
+          <Box sx={{ aspectRatio: '4 / 5', display: 'grid', placeItems: 'center', borderRadius: 1, border: 1, borderColor: 'divider' }}>
+            <Stack sx={{ alignItems: 'center', gap: 1, color: 'text.secondary' }}>
+              <CircularProgress size={28} />
+              產生中…
+            </Stack>
+          </Box>
+        )}
 
-      <div className="export-actions">
-        {canShareFile && <button type="button" className="btn btn--primary" onClick={share}>分享到 Threads…</button>}
-        <button type="button" className={`btn ${canShareFile ? '' : 'btn--primary'}`} onClick={download} disabled={!previewUrl}>
-          下載圖片
-        </button>
-        <button type="button" className="btn" onClick={copyCaption}>複製文案</button>
-      </div>
-      {message && <p className="flash" role="status">{message}</p>}
+      <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1, mt: 1.5, '& > *': { flex: '1 1 auto' } }}>
+        {canShareFile && <Button variant="contained" onClick={share}>分享到 Threads…</Button>}
+        {saveToPhotos
+          ? <Button variant="outlined" onClick={savePhoto} disabled={!file}>存到相簿</Button>
+          : (
+            <Button variant={canShareFile ? 'outlined' : 'contained'} onClick={download} disabled={!previewUrl}>
+              下載圖片
+            </Button>
+          )}
+        <Button variant="outlined" color="inherit" onClick={copyCaption}>複製文案</Button>
+      </Stack>
+      {saveToPhotos && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          iPhone：按「存到相簿」後選「儲存影像」。也可以長按上面的預覽圖 →「加入照片」。
+        </Typography>
+      )}
 
-      <textarea className="caption" value={caption} readOnly rows={8} aria-label="貼文文案" />
-      <p className="hint">發文前可以在最上面加一句自己的話，看起來才不像機器人洗版。</p>
-    </section>
+      <TextField
+        multiline fullWidth minRows={6} value={caption} sx={{ mt: 1.5 }}
+        slotProps={{ htmlInput: { readOnly: true, 'aria-label': '貼文文案' } }}
+      />
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        上面填的留言會放進文案；發文前也可以再改，加點自己的話才不像機器人洗版。
+      </Typography>
+
+      <Snackbar
+        open={!!message} message={message} autoHideDuration={2500}
+        onClose={() => setMessage('')}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      />
+    </Section>
   )
 }

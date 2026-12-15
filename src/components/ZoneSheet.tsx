@@ -1,5 +1,12 @@
+import Button from '@mui/material/Button'
+import Paper from '@mui/material/Paper'
+import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 import { PRESET_ITEM_GROUPS, PRESET_PRODUCT_TYPES } from '../data/tags'
+import { ChipGroup } from './ChipGroup'
+import { TagChip } from './TagChip'
 import type { Entry, StatusId, Zone } from '../types'
 
 interface Props {
@@ -10,6 +17,7 @@ interface Props {
   customProductTypes: string[]
   onAddCustomTag: (tag: string) => void
   onAddCustomProductType: (type: string) => void
+  onRemoveCustomProductType: (type: string) => void
   onToggleTitle: (title: string) => void
   onUpsert: (items: string[], status: StatusId) => void
   onRemove: (item: string) => void
@@ -30,11 +38,14 @@ function CustomInput({ placeholder, label, onSubmit }: { placeholder: string; la
     setText('')
   }
   return (
-    <form className="custom-tag" onSubmit={(e) => { e.preventDefault(); submit() }}>
-      <input value={text} onChange={(e) => setText(e.target.value)} maxLength={MAX_TAG_LENGTH}
-        placeholder={placeholder} aria-label={label} />
-      <button type="submit" className="btn" disabled={!text.trim()}>建立</button>
-    </form>
+    <Stack component="form" direction="row" spacing={1} sx={{ mt: 0.5, mb: 0.5 }} onSubmit={(e) => { e.preventDefault(); submit() }}>
+      <TextField
+        size="small" fullWidth value={text} onChange={(e) => setText(e.target.value)}
+        placeholder={placeholder}
+        slotProps={{ htmlInput: { maxLength: MAX_TAG_LENGTH, 'aria-label': label } }}
+      />
+      <Button type="submit" variant="outlined" disabled={!text.trim()} sx={{ flexShrink: 0 }}>建立</Button>
+    </Stack>
   )
 }
 
@@ -45,9 +56,10 @@ function CustomInput({ placeholder, label, onSubmit }: { placeholder: string; la
  */
 export function ZoneSheet({
   zone, titles, entries, customTags, customProductTypes,
-  onAddCustomTag, onAddCustomProductType, onToggleTitle, onUpsert, onRemove, onClose,
+  onAddCustomTag, onAddCustomProductType, onRemoveCustomProductType, onToggleTitle, onUpsert, onRemove, onClose,
 }: Props) {
-  const productTypes = [...PRESET_PRODUCT_TYPES, ...customProductTypes.filter((t) => !PRESET_PRODUCT_TYPES.includes(t))]
+  // 自訂的「賣什麼」獨立成一組；跟預設重複的不另外列
+  const ownProductTypes = customProductTypes.filter((t) => !PRESET_PRODUCT_TYPES.includes(t))
   const groups = customTags.length
     ? [...PRESET_ITEM_GROUPS, { label: '我的自訂標籤', items: customTags }]
     : PRESET_ITEM_GROUPS
@@ -59,57 +71,59 @@ export function ZoneSheet({
   }
 
   return (
-    <div className="sheet" role="dialog" aria-label={`標註 ${zone.name}`}>
-      <div className="sheet__header">
+    <Paper role="dialog" aria-label={`標註 ${zone.name}`} sx={{ p: 2, mb: 2, borderWidth: 2, borderColor: 'primary.main' }}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
         <div>
-          <h2>{titles.length ? titles.join('・') : '（還沒標賣什麼）'}</h2>
-          <span className="sheet__position">{zone.name}</span>
+          <Typography variant="h2">{titles.length ? titles.join('・') : '（還沒標賣什麼）'}</Typography>
+          <Typography variant="body2" color="text.secondary">{zone.name}</Typography>
         </div>
-        <button type="button" className="btn btn--ghost" onClick={onClose}>完成</button>
-      </div>
+        <Button variant="outlined" color="inherit" onClick={onClose} sx={{ flexShrink: 0 }}>完成</Button>
+      </Stack>
 
-      <p className="sheet__hint">① 這一層賣什麼？（可多選，會顯示成地圖上的標題）</p>
-      <div className="chips">
-        {productTypes.map((t) => (
-          <button
-            key={t} type="button"
-            className={`chip ${titles.includes(t) ? 'is-selected' : ''}`}
-            aria-pressed={titles.includes(t)}
-            onClick={() => onToggleTitle(t)}
-          >
-            {t}
-          </button>
+      <StepTitle>① 這一層賣什麼？（可多選，會顯示成地圖上的標題）</StepTitle>
+      <ChipGroup label="常見類型">
+        {PRESET_PRODUCT_TYPES.map((t) => (
+          <TagChip key={t} label={t} selected={titles.includes(t)} onClick={() => onToggleTitle(t)} />
         ))}
-      </div>
+      </ChipGroup>
+      {ownProductTypes.length > 0 && (
+        <ChipGroup label="我的自訂類型">
+          {ownProductTypes.map((t) => (
+            <TagChip
+              key={t} label={t} selected={titles.includes(t)}
+              onClick={() => onToggleTitle(t)}
+              onDelete={() => onRemoveCustomProductType(t)}
+            />
+          ))}
+        </ChipGroup>
+      )}
       <CustomInput
         placeholder="找不到？自己建立（例如：聯名飲料杯）"
         label="自訂商品類型"
-        onSubmit={(t) => { onAddCustomProductType(t); if (!titles.includes(t)) onToggleTitle(t) }}
+        onSubmit={(t) => {
+          // 跟預設類型同名就直接選預設的，不另外建一個
+          if (!PRESET_PRODUCT_TYPES.includes(t)) onAddCustomProductType(t)
+          if (!titles.includes(t)) onToggleTitle(t)
+        }}
       />
 
-      <p className="sheet__hint">② 有哪些商品？（可多選，再點一次取消）</p>
+      <StepTitle>② 有哪些商品？（可多選，再點一次取消）</StepTitle>
       {groups.map((g) => (
-        <div key={g.label} className="chip-group">
-          <span className="chip-group__label">{g.label}</span>
-          <div className="chips">
-            {g.items.map((item) => (
-              <button
-                key={item} type="button"
-                className={`chip ${existing.has(item) ? 'is-selected' : ''}`}
-                onClick={() => toggle(item)}
-                aria-pressed={existing.has(item)}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-        </div>
+        <ChipGroup key={g.label} label={g.label}>
+          {g.items.map((item) => (
+            <TagChip key={item} label={item} selected={existing.has(item)} onClick={() => toggle(item)} />
+          ))}
+        </ChipGroup>
       ))}
       <CustomInput
         placeholder="找不到？自己建立標籤"
         label="自訂標籤名稱"
         onSubmit={(t) => { onAddCustomTag(t); if (!existing.has(t)) onUpsert([t], DEFAULT_STATUS) }}
       />
-    </div>
+    </Paper>
   )
+}
+
+function StepTitle({ children }: { children: string }) {
+  return <Typography sx={{ fontWeight: 600, mt: 1.75, mb: 1 }}>{children}</Typography>
 }

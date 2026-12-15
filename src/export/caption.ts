@@ -1,9 +1,10 @@
 import { HASHTAG, SITE_URL } from '../config'
 import type { Draft } from '../types'
-import { summarize, titleLine, zoneHeading } from './summary'
+import { titleLine } from './summary'
 
 /**
- * 產生貼文文案。圖片裡的字搜尋不到，文案裡的字搜尋得到，所以商品要寫成文字。
+ * 產生貼文文案。每區賣什麼、有哪些商品都已經畫在圖片上，文案只放必要資訊：
+ * 標題（活動・日期・場次）、使用者的留言、主題標籤與網址。
  * Threads 一篇只能有一個主題標籤，這裡只放 HASHTAG。
  */
 export function buildCaption(draft: Draft): string {
@@ -11,15 +12,6 @@ export function buildCaption(draft: Draft): string {
 
   const note = draft.note.trim()
   if (note) parts.push(note)
-
-  const zones = summarize(draft).filter((z) => z.items.length > 0)
-  if (zones.length) {
-    parts.push(
-      zones
-        .map((z) => `【${zoneHeading(z)}】\n${z.items.join('、')}`)
-        .join('\n\n'),
-    )
-  }
 
   parts.push(`${HASHTAG}\n地圖產生器：${SITE_URL}`)
   return parts.join('\n\n')
