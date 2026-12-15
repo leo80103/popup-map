@@ -6,8 +6,8 @@ export const EVENT_TITLE = 'ufotable POP-UP 展 2026・台北'
 /** Threads 主題標籤：上線後不要再改，不然彙整會斷掉 */
 export const HASHTAG = '#鬼滅POPUP地圖'
 
-/** 圖片浮水印與文案末尾的網址（上線後換成正式網域） */
-export const SITE_URL = 'popup-map.example.com'
+/** 圖片浮水印與文案末尾的網址（Cloudflare Pages 正式站） */
+export const SITE_URL = 'popup-map.pages.dev'
 
 /** 表定梯次（每小時一場） */
 export const SESSION_TIMES = [
