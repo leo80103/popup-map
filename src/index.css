@@ -1,0 +1,92 @@
+:root {
+  --bg: #17142a;
+  --surface: #221e3a;
+  --surface-2: #2c2750;
+  --border: #3d3765;
+  --text: #ece8ff;
+  --muted: #9c95c4;
+  --gold: #e0b84a;
+  --radius: 12px;
+  color-scheme: dark;
+  font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, textarea { font: inherit; color: inherit; }
+
+.app { max-width: 1200px; margin: 0 auto; padding: 16px 16px 48px; }
+.app__header h1 { font-size: 1.35rem; margin: 4px 0 6px; }
+.app__header p { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; }
+
+.layout { display: grid; gap: 16px; }
+@media (min-width: 960px) {
+  .layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+  /* 電腦版：地圖固定在左邊，右邊設定區捲動時地圖不跟著跑 */
+  /* 地圖會依標註撐高；超過視窗高度時在左欄裡面捲動，不把地圖縮小 */
+  .layout__map { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+}
+.layout__side .sheet, .layout__side .hint--center { margin-top: 0; margin-bottom: 16px; }
+
+/* 平面圖 */
+.floor-map { width: 100%; height: auto; display: block; user-select: none; -webkit-tap-highlight-color: transparent; }
+.zone--clickable { cursor: pointer; }
+.zone--clickable:hover rect, .zone--clickable:focus-visible rect { filter: brightness(1.25); }
+.zone--clickable:focus-visible { outline: none; }
+
+/* 通用 */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 16px; }
+.panel__title { font-size: 0.95rem; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+.panel__title:not(:first-child) { margin-top: 16px; }
+.hint { color: var(--muted); font-size: 0.85rem; margin: 8px 0 0; }
+.hint--center { text-align: center; margin-top: 12px; }
+
+.btn {
+  border: 1px solid var(--border); background: var(--surface-2); border-radius: 10px;
+  padding: 10px 14px; cursor: pointer; min-height: 44px;
+}
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn--primary { background: var(--gold); color: #1d1830; border-color: var(--gold); font-weight: 700; }
+.btn--ghost { background: transparent; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  border: 1px solid var(--border); background: var(--surface-2); border-radius: 999px;
+  padding: 7px 13px; cursor: pointer; min-height: 38px;
+}
+.chip.is-selected { background: var(--gold); color: #1d1830; border-color: var(--gold); font-weight: 700; }
+
+.date-input, .note-input, .custom-tag input, .caption {
+  width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+}
+.date-input { margin-bottom: 10px; }
+
+/* 區塊標註面板 */
+.sheet { background: var(--surface); border: 2px solid var(--gold); border-radius: var(--radius); padding: 14px; margin-top: 12px; }
+.sheet__header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.sheet__header h2 { margin: 0; font-size: 1.15rem; }
+.sheet__hint { margin: 14px 0 8px; font-weight: 600; }
+
+
+.chip-group { margin-bottom: 10px; }
+.chip-group__label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+
+.custom-tag { display: flex; gap: 8px; margin-top: 4px; }
+.custom-tag .btn { flex-shrink: 0; }
+
+
+/* 預覽與分享 */
+/* 圖片高度會隨標註變長，不固定比例；只有「產生中」的佔位框用 4:5 */
+.preview { width: 100%; height: auto; border-radius: 10px; display: block; border: 1px solid var(--border); }
+.preview--loading { aspect-ratio: 4 / 5; display: grid; place-items: center; color: var(--muted); }
+.export-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.export-actions .btn { flex: 1 1 auto; }
+.flash { color: var(--gold); margin: 8px 0 0; font-weight: 600; }
+.caption { margin-top: 12px; resize: vertical; font-size: 0.85rem; line-height: 1.5; }
+.done-btn { width: 100%; }
+.reset { width: 100%; color: var(--muted); }
+.sheet__position { color: var(--muted); font-size: 0.85rem; }
+.custom-tag { margin-bottom: 4px; }

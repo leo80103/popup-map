@@ -1,0 +1,241 @@
+// 平面圖的配色與版面計算：網頁上的 SVG 和匯出圖片的 canvas 共用同一份計算結果，兩邊才會長得一樣
+
+import { arrangeZones, zoneStrokeColor, type MapGeometry } from '../data/zones'
+import type { Draft, Entry, Zone } from '../types'
+import { zoneTitleText } from '../util/zoneTitle'
+
+export const MAP_COLORS = {
+  floor: '#24203a',
+  wall: '#4a4470',
+  zone: '#3a3460',
+  zoneTagged: '#463d7c',
+  /** 還沒點過、沒設定的櫃位用這個中性框線色 */
+  zoneStroke: '#5d5690',
+  /** 點選中或設定過的櫃位框線（跟介面主色同一個金黃色） */
+  zoneActive: '#e0b84a',
+  text: '#ece8ff',
+  textMuted: '#8f88b8',
+  pillText: '#15121f',
+}
+
+export const FONT_FAMILY = '"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif'
+
+const PAD = 8
+const TITLE_SIZE = 26
+const PLACEHOLDER_SIZE = 18
+export const PILL_SIZE = 22
+export const PILL_WEIGHT = 600
+const PILL_H = 32
+export const PILL_RADIUS = PILL_H / 2
+/** 膠囊裡折行時，每多一行加高多少 */
+const PILL_LINE_H = 26
+const PILL_GAP = 6
+const PILL_PAD_X = 8
+
+export const fontSpec = (size: number, weight = 400) => `${weight} ${size}px ${FONT_FAMILY}`
+
+
+// ---- 量字寬：SVG 沒有 measureText，借一個不顯示的 canvas 來量 ----
+
+let measureCtx: CanvasRenderingContext2D | null = null
+function measure(text: string, size: number, weight = 400): number {
+  measureCtx ??= document.createElement('canvas').getContext('2d')!
+  measureCtx.font = fontSpec(size, weight)
+  return measureCtx.measureText(text).width
+}
+
+/** 中文沒有空格可斷，逐字換行 */
+export function wrapChars(text: string, maxWidth: number, size: number, weight = 400): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const ch of text) {
+    if (line && measure(line + ch, size, weight) > maxWidth) {
+      lines.push(line)
+      line = ch
+    } else line += ch
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
+// ---- 走道文字 ----
+
+export const AISLE_TEXT = '走道'
+export const AISLE_FONT_SIZE = 20
+export const AISLE_COLOR = '#7a73a8'
+
+/**
+ * 「走道」每個字的中心位置。canvas 不支援直排，所以兩邊都一個字一個字畫：
+ * 直排時字往下排，橫排時字距拉開一點，看起來像地面標示。
+ */
+export function aisleGlyphs(label: { x: number; y: number; vertical: boolean }) {
+  const chars = [...AISLE_TEXT]
+  const step = label.vertical ? AISLE_FONT_SIZE * 1.15 : AISLE_FONT_SIZE * 1.6
+  const start = -((chars.length - 1) * step) / 2
+  return chars.map((ch, i) => ({
+    ch,
+    x: label.vertical ? label.x : label.x + start + i * step,
+    y: label.vertical ? label.y + start + i * step : label.y,
+  }))
+}
+
+// ---- 每個區塊的版面 ----
+
+export interface TextLine {
+  text: string
+  /** 中心點 */
+  x: number
+  y: number
+}
+
+/** 商品膠囊：名字太長會折成好幾行，膠囊跟著變高 */
+export interface Pill {
+  x: number
+  y: number
+  w: number
+  h: number
+  lines: TextLine[]
+  color: string
+}
+
+export interface ZoneLayout {
+  titleLines: TextLine[]
+  titleSize: number
+  titleColor: string
+  titleWeight: number
+  pills: Pill[]
+  pillSize: number
+  /** 把標題和膠囊全部放進去，這個區塊至少要多高 */
+  neededHeight: number
+}
+
+/**
+ * 標題折行：「A4色紙・徽章・海報」盡量在「・」後面換行，不要把一個品項切成兩半；
+ * 單一品項本身就比一行寬時，才逐字折。行尾的「・」拿掉，看起來比較乾淨。
+ */
+function wrapTitle(text: string, maxWidth: number, size: number, weight: number): string[] {
+  const SEP = '・'
+  // 行尾的「・」最後會拿掉，所以判斷放不放得下時不算它的寬度
+  const fits = (t: string) => measure(t.endsWith(SEP) ? t.slice(0, -1) : t, size, weight) <= maxWidth
+  const items = text.split(SEP)
+  const lines: string[] = []
+  let line = ''
+  items.forEach((item, i) => {
+    const sep = i < items.length - 1 ? SEP : ''
+    if (line && fits(line + item + sep)) {
+      line += item + sep
+      return
+    }
+    if (line) lines.push(line)
+    if (fits(item + sep)) {
+      line = item + sep
+      return
+    }
+    // 單一品項比一行還寬：逐字折，「・」接在最後一段後面
+    const pieces = wrapChars(item, maxWidth, size, weight)
+    lines.push(...pieces.slice(0, -1))
+    line = (pieces.at(-1) ?? '') + sep
+  })
+  if (line) lines.push(line)
+  return lines.map((l) => (l.endsWith(SEP) ? l.slice(0, -1) : l))
+}
+
+/**
+ * 算出區塊裡的標題與標籤位置。內容一律全部顯示（要截圖分享，不能有「…」或「+N」），
+ * 放不下就回報 neededHeight，由 arrangeZones 把區塊撐高。
+ * 標題：使用者標了「賣什麼」就用大字顯示；沒標就用淡色小字顯示位置名稱。
+ * 標籤：只顯示商品名稱，照加入順序由上往下、由左往右排，每一列置中。
+ */
+export function computeZoneLayout(zone: Zone, title: string | undefined, entries: Entry[]): ZoneLayout {
+  const innerW = zone.w - PAD * 2
+  const hasTitle = !!title
+  const titleSize = hasTitle ? TITLE_SIZE : PLACEHOLDER_SIZE
+  const titleWeight = hasTitle ? 700 : 400
+  const lineH = titleSize * 1.15
+
+  const lines = hasTitle ? wrapTitle(title!, innerW, titleSize, titleWeight) : wrapChars(zone.name, innerW, titleSize, titleWeight)
+  const titleTop = zone.y + PAD
+  const titleLines = lines.map((text, i) => ({ text, x: zone.x + zone.w / 2, y: titleTop + i * lineH + lineH / 2 }))
+  const pillsTop = titleTop + lines.length * lineH + 2
+
+  // 先量好每顆膠囊（名字太長就折行），再分成一列一列
+  const pillColor = zoneStrokeColor(zone.id)
+  const maxTextW = innerW - PILL_PAD_X * 2
+  const sized = entries.map((e) => {
+    const texts = wrapChars(e.item, maxTextW, PILL_SIZE, PILL_WEIGHT)
+    const w = Math.max(...texts.map((t) => measure(t, PILL_SIZE, PILL_WEIGHT))) + PILL_PAD_X * 2
+    const h = PILL_H + (texts.length - 1) * PILL_LINE_H
+    return { texts, w, h }
+  })
+  const rows: (typeof sized)[] = []
+  let rowW = 0
+  for (const p of sized) {
+    const row = rows.at(-1)
+    if (row && rowW + PILL_GAP + p.w <= innerW) {
+      row.push(p)
+      rowW += PILL_GAP + p.w
+    } else {
+      rows.push([p])
+      rowW = p.w
+    }
+  }
+
+  // 每一列置中；同一列裡比較矮的膠囊垂直置中
+  const pills: Pill[] = []
+  let y = pillsTop
+  for (const row of rows) {
+    const rowH = Math.max(...row.map((p) => p.h))
+    const total = row.reduce((s, p) => s + p.w, 0) + PILL_GAP * (row.length - 1)
+    let x = zone.x + (zone.w - total) / 2
+    for (const p of row) {
+      const top = y + (rowH - p.h) / 2
+      const firstLineY = top + PILL_H / 2
+      pills.push({
+        x, y: top, w: p.w, h: p.h, color: pillColor,
+        lines: p.texts.map((text, i) => ({ text, x: x + p.w / 2, y: firstLineY + i * PILL_LINE_H })),
+      })
+      x += p.w + PILL_GAP
+    }
+    y += rowH + PILL_GAP
+  }
+  const contentBottom = rows.length ? y - PILL_GAP : pillsTop
+
+  return {
+    titleLines,
+    titleSize,
+    titleColor: hasTitle ? MAP_COLORS.text : MAP_COLORS.textMuted,
+    titleWeight,
+    pills,
+    pillSize: PILL_SIZE,
+    neededHeight: contentBottom + PAD - zone.y,
+  }
+}
+
+// ---- 整張平面圖 ----
+
+export interface PlacedZone {
+  zone: Zone
+  title: string | undefined
+  entries: Entry[]
+  layout: ZoneLayout
+}
+
+export interface MapLayout extends Omit<MapGeometry, 'zones'> {
+  zones: PlacedZone[]
+}
+
+/** 依目前的標註排出整張平面圖：先量每個區塊要多高、再排位置；網頁和匯出圖片共用 */
+export function computeMapLayout(draft: Draft): MapLayout {
+  const content = (zone: Zone) => ({ title: zoneTitleText(draft, zone.id), entries: draft.entries[zone.id] ?? [] })
+  const geometry = arrangeZones((zone) => {
+    const { title, entries } = content(zone)
+    return computeZoneLayout(zone, title, entries).neededHeight
+  })
+  return {
+    ...geometry,
+    zones: geometry.zones.map((zone) => {
+      const { title, entries } = content(zone)
+      return { zone, title, entries, layout: computeZoneLayout(zone, title, entries) }
+    }),
+  }
+}
