@@ -2,6 +2,9 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Container from '@mui/material/Container'
 import Typography from '@mui/material/Typography'
+import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined'
+import LightModeOutlined from '@mui/icons-material/LightModeOutlined'
+import TouchAppOutlined from '@mui/icons-material/TouchAppOutlined'
 import { useEffect, useState } from 'react'
 import { EVENT_TITLE } from './config'
 import { CUSTOM_PRODUCT_TYPES_STORAGE_KEY, CUSTOM_TAGS_STORAGE_KEY } from './data/tags'
@@ -78,8 +81,14 @@ export default function App() {
         <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
           <Typography variant="h1" sx={{ mt: 0.5, mb: 0.75 }}>{EVENT_TITLE} 現場地圖產生器</Typography>
           {/* 按鈕上寫的是「按下去會切到哪個模式」 */}
-          <Button size="small" color="inherit" onClick={colorMode.toggle} sx={{ flexShrink: 0, color: 'text.secondary', fontWeight: 600 }}>
-            {colorMode.mode === 'dark' ? '☀️ 日間' : '🌙 黑暗'}
+          <Button
+            size="small"
+            color="inherit"
+            onClick={colorMode.toggle}
+            startIcon={colorMode.mode === 'dark' ? <LightModeOutlined /> : <DarkModeOutlined />}
+            sx={{ flexShrink: 0, color: 'text.secondary', fontWeight: 600 }}
+          >
+            {colorMode.mode === 'dark' ? '日間' : '黑暗'}
           </Button>
         </Box>
         <Typography variant="body2" color="text.secondary">
@@ -122,7 +131,11 @@ export default function App() {
                     onClose={() => setSelectedZoneId(null)}
                   />
                 )
-                : <Typography color="text.secondary" sx={{ textAlign: 'center', mb: 2 }}>👆 點地圖上的區塊開始標註</Typography>}
+                : (
+                  <Typography color="text.secondary" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 2 }}>
+                    <TouchAppOutlined fontSize="small" />點地圖上的區塊開始標註
+                  </Typography>
+                )}
               <Section>
                 <Button variant="contained" fullWidth onClick={goShare} disabled={!hasAnything}>完成，下一步</Button>
                 {!hasAnything && (
