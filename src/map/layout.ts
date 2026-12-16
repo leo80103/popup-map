@@ -1,7 +1,7 @@
 // 平面圖的配色與版面計算：網頁上的 SVG 和匯出圖片的 canvas 共用同一份計算結果，兩邊才會長得一樣
 
 import { itemColor, sortByGroup } from '../data/tags'
-import { arrangeZones, type MapGeometry } from '../data/zones'
+import { arrangeZones, distributeHeights, segmentCount, splitZone, splitsVertically, stackedHeight, type MapGeometry } from '../data/zones'
 import type { Draft, Entry, Zone } from '../types'
 import { zoneTitleText } from '../util/zoneTitle'
 
@@ -74,6 +74,8 @@ const TITLE_SIZE = 26
 // 窄的區塊（牆櫃、中島側面）標題縮小一點，四個字的「原畫掛軸」才不會被切成兩行
 const NARROW_TITLE_SIZE = 20
 const NARROW_ZONE_W = 150
+/** 單一品項（例如「拍立得盲抽」）一行放不下時，標題最多縮到這麼小，再不夠才逐字折 */
+const MIN_TITLE_SIZE = 15
 const PLACEHOLDER_SIZE = 18
 export const PILL_SIZE = 22
 export const PILL_WEIGHT = 600
@@ -208,8 +210,13 @@ function wrapTitle(text: string, maxWidth: number, size: number, weight: number)
 export function computeZoneLayout(zone: Zone, title: string | undefined, entries: Entry[]): ZoneLayout {
   const innerW = zone.w - PAD * 2
   const hasTitle = !!title
-  const titleSize = !hasTitle ? PLACEHOLDER_SIZE : zone.w < NARROW_ZONE_W ? NARROW_TITLE_SIZE : TITLE_SIZE
   const titleWeight = hasTitle ? 700 : 400
+  const baseTitleSize = !hasTitle ? PLACEHOLDER_SIZE : zone.w < NARROW_ZONE_W ? NARROW_TITLE_SIZE : TITLE_SIZE
+  // 最長的那個品項放不下一行時，整個標題一起縮小（不要切成「拍立得盲／抽」）；
+  // 縮到最小還是放不下（例如很長的自訂類型），縮了也沒用，就維持原本大小、逐字折
+  const widestItem = Math.max(...(hasTitle ? title! : zone.name).split('・').map((t) => measure(t, baseTitleSize, titleWeight)))
+  const shrunk = Math.floor((baseTitleSize * innerW) / widestItem)
+  const titleSize = widestItem <= innerW || shrunk < MIN_TITLE_SIZE ? baseTitleSize : shrunk
   const lineH = titleSize * 1.15
 
   // 位置名稱也用 wrapTitle，窄區塊才會折成「中島 左1／側面」，而不是第二行開頭是「・」
@@ -284,18 +291,35 @@ export interface MapLayout extends Omit<MapGeometry, 'zones'> {
   zones: PlacedZone[]
 }
 
-/** 依目前的標註排出整張平面圖：先量每個區塊要多高、再排位置；網頁和匯出圖片共用 */
+/**
+ * 依目前的標註排出整張平面圖：先量每個區塊要多高、再排位置；網頁和匯出圖片共用。
+ * 使用者切過段的區塊，排版時還是當成一整塊（跟其他區塊對齊），排好後再切開：
+ * - 左右切：每一段一樣寬，整塊的高度取最高那段的需求。
+ * - 上下切：整塊的高度是每段需求加起來，排好後再把高度分給各段。
+ */
 export function computeMapLayout(draft: Draft): MapLayout {
   const content = (zone: Zone) => ({ title: zoneTitleText(draft, zone.id), entries: draft.entries[zone.id] ?? [] })
-  const geometry = arrangeZones((zone) => {
+  const need = (zone: Zone) => {
     const { title, entries } = content(zone)
     return computeZoneLayout(zone, title, entries).neededHeight
+  }
+  const segmentsOf = (base: Zone) => splitZone(base, segmentCount(draft.splits, base))
+
+  const geometry = arrangeZones((base) => {
+    const segments = segmentsOf(base)
+    const needs = segments.map(need)
+    return splitsVertically(base) ? stackedHeight(needs) : Math.max(...needs)
   })
+
   return {
     ...geometry,
-    zones: geometry.zones.map((zone) => {
-      const { title, entries } = content(zone)
-      return { zone, title, entries, layout: computeZoneLayout(zone, title, entries) }
+    zones: geometry.zones.flatMap((base) => {
+      const n = segmentCount(draft.splits, base)
+      const heights = n > 1 && splitsVertically(base) ? distributeHeights(base.h, segmentsOf(base).map(need)) : undefined
+      return splitZone(base, n, heights).map((zone) => {
+        const { title, entries } = content(zone)
+        return { zone, title, entries, layout: computeZoneLayout(zone, title, entries) }
+      })
     }),
   }
 }

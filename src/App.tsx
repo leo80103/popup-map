@@ -8,7 +8,7 @@ import TouchAppOutlined from '@mui/icons-material/TouchAppOutlined'
 import { useEffect, useState } from 'react'
 import { EVENT_TITLE } from './config'
 import { CUSTOM_PRODUCT_TYPES_STORAGE_KEY, CUSTOM_TAGS_STORAGE_KEY } from './data/tags'
-import { zoneById } from './data/zones'
+import { maxSegments, parseSegmentId, resolveZone, segmentCount, segmentId, splitsVertically, zoneById } from './data/zones'
 import { useConfirm } from './components/ConfirmDialog'
 import { ExportPanel } from './components/ExportPanel'
 import { FloorMap } from './components/FloorMap'
@@ -31,7 +31,7 @@ function useCustomList(key: string) {
 
 export default function App() {
   const colorMode = useColorMode()
-  const { draft, upsertEntries, removeEntry, toggleZoneTitle, removeTitleEverywhere, setField, reset } = useDraft()
+  const { draft, setSegments, upsertEntries, removeEntry, toggleZoneTitle, removeTitleEverywhere, setField, reset } = useDraft()
   const [customTags, addCustomTag] = useCustomList(CUSTOM_TAGS_STORAGE_KEY)
   const [customProductTypes, addCustomProductType, removeCustomProductTypeFromList] = useCustomList(CUSTOM_PRODUCT_TYPES_STORAGE_KEY)
   const [askConfirm, confirmDialog] = useConfirm()
@@ -47,7 +47,28 @@ export default function App() {
     else remove()
   }
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
-  const selectedZone = selectedZoneId ? zoneById(selectedZoneId) : undefined
+  const selectedZone = selectedZoneId ? resolveZone(selectedZoneId, draft.splits) : undefined
+  const selectedBase = selectedZone ? zoneById(parseSegmentId(selectedZone.id).baseId) : undefined
+
+  /**
+   * 改變選取中櫃位的段數。切少時，被拿掉的段如果有標註，先確認再併到剩下的最後一段；
+   * 正在看的段被拿掉的話，改成看那一段。
+   */
+  const changeSegments = (n: number) => {
+    if (!selectedZone || !selectedBase) return
+    const current = segmentCount(draft.splits, selectedBase)
+    const apply = () => {
+      setSegments(selectedBase.id, n)
+      if (parseSegmentId(selectedZone.id).k > n) setSelectedZoneId(segmentId(selectedBase.id, n))
+    }
+    const removedWithContent = Array.from({ length: Math.max(0, current - n) }, (_, i) => segmentId(selectedBase.id, n + 1 + i))
+      .filter((id) => draft.zoneTitles[id] || draft.entries[id])
+    if (removedWithContent.length) {
+      askConfirm(n === 1
+        ? '其他段已經有標註，合回一整塊後會全部放在一起。確定？'
+        : `第 ${n + 1}${current - n > 1 ? `～${current}` : ''} 段已經有標註，會合併到第 ${n} 段。確定？`, '合併', apply)
+    } else apply()
+  }
   // 至少有一個區塊標了「賣什麼」或商品，才有東西可以分享
   const hasAnything = Object.keys(draft.zoneTitles).length > 0 || Object.keys(draft.entries).length > 0
 
@@ -129,6 +150,12 @@ export default function App() {
                     onUpsert={(items, status) => upsertEntries(selectedZone.id, items, status)}
                     onRemove={(item) => removeEntry(selectedZone.id, item)}
                     onClose={() => setSelectedZoneId(null)}
+                    segments={{
+                      count: segmentCount(draft.splits, selectedBase!),
+                      max: maxSegments(selectedBase!),
+                      vertical: splitsVertically(selectedBase!),
+                    }}
+                    onChangeSegments={changeSegments}
                   />
                 )
                 : (

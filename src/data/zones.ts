@@ -11,7 +11,7 @@ const CENTER_AISLE = 60 // 左右兩列中島之間的走道
 const ROW_AISLE = 60 // 前後兩排中島之間的走道
 const SIDE_W = 100 // 中島左邊那一小格（側面）的寬度
 const SIDE_GAP = 6 // 側面與後層／前層之間（同一座櫃子，只留一條細縫）
-const LAYER_W = 248 // 中島後層／前層的寬度
+const LAYER_W = 350 // 中島後層／前層的寬度（切成 3 段時每段約 110，角色名還放得進一行）
 const ISLAND_W = SIDE_W + SIDE_GAP + LAYER_W
 const LAYER_H = 125
 const LAYER_GAP = 6 // 同一座中島前後兩層之間
@@ -28,7 +28,7 @@ const FIRST_ROW_Y = EDGE + BACK_WALL_H + BACK_AISLE
 const ISLAND_ROW_Y = [0, 1, 2].map((i) => FIRST_ROW_Y + i * (ISLAND_H + ROW_AISLE))
 const LAST_ROW_BOTTOM = ISLAND_ROW_Y[2] + ISLAND_H
 
-export const MAP_WIDTH = RIGHT_WALL_X + WALL_W + EDGE // = 1080，跟匯出圖片同寬
+export const MAP_WIDTH = RIGHT_WALL_X + WALL_W + EDGE // = 1284，匯出圖片寬 1350，左右各留一點邊
 
 /**
  * 中島：左邊一小格直的「側面」，右邊分後層（靠後牆）與前層（靠入口）。
@@ -73,6 +73,105 @@ export const LEGACY_ZONE_IDS: Record<string, string> = {
   'left-front': 'left',
   'right-back': 'right',
   'right-front': 'right',
+}
+
+// ---- 使用者自行切段 ----
+// 一個櫃位常常擺好幾種商品（例如右牆由上到下：原畫掛軸、A6色紙、A4色紙），
+// 讓使用者把區塊沿長邊平均切成幾段，每一段可以各自標。
+// 第 1 段沿用原本的 id，所以「切開」時已經標好的內容自動留在第 1 段，不用搬資料。
+
+const SEGMENT_SEP = '~'
+/** 切段之間的細縫（同一個櫃子） */
+const SEGMENT_GAP = 4
+/** 牆櫃（左右牆、後牆）很長，最多切 5 段；中島的側面、各層比較小，最多 3 段 */
+const MAX_WALL_SEGMENTS = 5
+const MAX_ISLAND_SEGMENTS = 3
+
+export function segmentId(baseId: string, k: number): string {
+  return k <= 1 ? baseId : `${baseId}${SEGMENT_SEP}${k}`
+}
+
+/** 區塊 id 拆成「原始區塊 id」與「第幾段」 */
+export function parseSegmentId(id: string): { baseId: string; k: number } {
+  const [baseId, k] = id.split(SEGMENT_SEP)
+  return { baseId, k: k ? Number(k) || 1 : 1 }
+}
+
+/**
+ * 直的區塊（牆櫃、側面）上下切；橫的區塊（後牆、中島各層）左右切。
+ * 一律看平面圖上原本的形狀：區塊被內容撐高後可能變得比寬還高，不能因此改成上下切。
+ */
+export function splitsVertically(zone: Zone): boolean {
+  const original = zoneById(parseSegmentId(zone.id).baseId) ?? zone
+  return original.h > original.w
+}
+
+/** 這個區塊最多能切幾段 */
+export function maxSegments(zone: Zone): number {
+  const { baseId } = parseSegmentId(zone.id)
+  return baseId.startsWith('island-') ? MAX_ISLAND_SEGMENTS : MAX_WALL_SEGMENTS
+}
+
+/** 這個原始區塊目前切成幾段（存的值超出範圍時夾回來） */
+export function segmentCount(splits: Record<string, number>, base: Zone): number {
+  return Math.max(1, Math.min(splits[base.id] ?? 1, maxSegments(base)))
+}
+
+/** 切段後的位置名稱：「右牆・2/3」，窄區塊會在「・」換行 */
+function segmentName(base: Zone, k: number, n: number): string {
+  return n > 1 ? `${base.name}・${k}/${n}` : base.name
+}
+
+/** 依目前的切段設定，回傳這個 id 對應的區塊（位置用原始區塊的，只給標註面板用名稱） */
+export function resolveZone(id: string, splits: Record<string, number>): Zone | undefined {
+  const { baseId, k } = parseSegmentId(id)
+  const base = zoneById(baseId)
+  if (!base) return undefined
+  const n = segmentCount(splits, base)
+  if (k > n) return undefined
+  return { ...base, id, name: segmentName(base, k, n) }
+}
+
+/**
+ * 把排好位置的區塊切成 n 段。
+ * 左右切：寬度平均分。上下切：heights 是每一段的高度（由 layout 依內容算好），沒給就平均分。
+ */
+export function splitZone(base: Zone, n: number, heights?: number[]): Zone[] {
+  if (n <= 1) return [base]
+  const ids = Array.from({ length: n }, (_, i) => i + 1)
+  if (!splitsVertically(base)) {
+    const w = (base.w - SEGMENT_GAP * (n - 1)) / n
+    return ids.map((k) => ({ ...base, id: segmentId(base.id, k), name: segmentName(base, k, n), x: base.x + (k - 1) * (w + SEGMENT_GAP), w }))
+  }
+  const hs = heights ?? ids.map(() => (base.h - SEGMENT_GAP * (n - 1)) / n)
+  let y = base.y
+  return ids.map((k) => {
+    const zone = { ...base, id: segmentId(base.id, k), name: segmentName(base, k, n), y, h: hs[k - 1] }
+    y += hs[k - 1] + SEGMENT_GAP
+    return zone
+  })
+}
+
+/**
+ * 上下切時，把區塊的總高度分給每一段：每段至少放得下自己的內容，
+ * 多出來的高度讓矮的段先長，盡量各段一樣高（看起來才像平均切）。
+ */
+export function distributeHeights(total: number, needs: number[]): number[] {
+  const avail = total - SEGMENT_GAP * (needs.length - 1)
+  const sorted = [...needs].sort((a, b) => b - a)
+  let rest = avail
+  let level = avail / needs.length
+  for (let i = 0; i < sorted.length; i++) {
+    level = rest / (sorted.length - i)
+    if (level >= sorted[i]) break
+    rest -= sorted[i]
+  }
+  return needs.map((h) => Math.max(h, level))
+}
+
+/** 上下切時，整個區塊至少要多高：每一段的需求加起來 */
+export function stackedHeight(needs: number[]): number {
+  return needs.reduce((s, h) => s + h, 0) + SEGMENT_GAP * (needs.length - 1)
 }
 
 /** 走道上的「走道」字樣：直的走道直排，橫的走道橫排 */

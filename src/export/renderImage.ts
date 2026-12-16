@@ -7,9 +7,9 @@ import {
 import type { Draft } from '../types'
 import { formatDateLabel } from '../util/date'
 
-// Threads / IG 直式貼文的建議尺寸（4:5）；標註很多、地圖被撐高時，圖片會往下加長
-export const IMAGE_WIDTH = 1080
-const MIN_IMAGE_HEIGHT = 1350
+// 直式貼文的 4:5 比例；比 1080 寬一點，地圖的中島才放得下切段後的內容。標註很多、地圖被撐高時，圖片會往下加長
+export const IMAGE_WIDTH = 1350
+const MIN_IMAGE_HEIGHT = 1688
 
 const PAD = 40
 /** 地圖下方留給 hashtag／網址那一行的空間 */

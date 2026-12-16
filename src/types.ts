@@ -36,5 +36,10 @@ export interface Draft {
   zoneTitles: Record<string, string[]>
   /** zoneId → 標註清單 */
   entries: Record<string, Entry[]>
+  /**
+   * 原始區塊 id → 使用者把它平均切成幾段（2 以上才會存）。
+   * 第 1 段沿用原本的 id，第 k 段是 `${id}~${k}`（見 data/zones.ts 的 segmentId）。
+   */
+  splits: Record<string, number>
   note: string
 }

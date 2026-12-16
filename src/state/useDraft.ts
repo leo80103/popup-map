@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { LEGACY_ZONE_IDS } from '../data/zones'
+import { LEGACY_ZONE_IDS, parseSegmentId, segmentCount, segmentId, zoneById } from '../data/zones'
 import type { Draft, Entry, StatusId } from '../types'
 import { defaultSession, todayInSite } from '../util/date'
 import { useLocalStorage } from './useLocalStorage'
@@ -8,7 +8,7 @@ import { useLocalStorage } from './useLocalStorage'
 const DRAFT_STORAGE_KEY = 'popup-map:draft:v2'
 
 function emptyDraft(): Draft {
-  return { date: todayInSite(), session: defaultSession(), zoneTitles: {}, entries: {}, note: '' }
+  return { date: todayInSite(), session: defaultSession(), zoneTitles: {}, entries: {}, splits: {}, note: '' }
 }
 
 /** 舊版草稿一區只存一個標題字串，讀進來時轉成陣列 */
@@ -22,16 +22,45 @@ function reviveZoneTitles(saved: Record<string, string | string[]> | undefined):
 }
 
 /**
- * 平面圖改版後，舊區塊（例如分左右的後牆）的內容合併到新區塊，
- * 已經標好的人更新網站後資料不會不見；重複的標題／商品只留一個。
+ * 把標註搬到另一個區塊 id，搬到同一區的內容合併；重複的標題／商品只留一個。用在：
+ * - 平面圖改版後，舊區塊（例如分左右的後牆）的內容合併到新區塊，更新網站後資料不會不見
+ * - 使用者把切段變少時，被拿掉的段合併到剩下的最後一段
  */
-function migrateZones<T>(byZone: Record<string, T[]>, key: (v: T) => string): Record<string, T[]> {
+function remapZones<T>(byZone: Record<string, T[]>, key: (v: T) => string, target: (zoneId: string) => string): Record<string, T[]> {
   const out: Record<string, T[]> = {}
   for (const [zoneId, list] of Object.entries(byZone)) {
-    const target = LEGACY_ZONE_IDS[zoneId] ?? zoneId
-    const merged = [...(out[target] ?? [])]
+    const to = target(zoneId)
+    const merged = [...(out[to] ?? [])]
     for (const v of list) if (!merged.some((m) => key(m) === key(v))) merged.push(v)
-    if (merged.length) out[target] = merged
+    if (merged.length) out[to] = merged
+  }
+  return out
+}
+
+/** 舊版區塊 id 換成新版；超出目前段數的段，併到最後一段 */
+function targetZoneId(zoneId: string, splits: Record<string, number>): string {
+  const { baseId, k } = parseSegmentId(LEGACY_ZONE_IDS[zoneId] ?? zoneId)
+  const base = zoneById(baseId)
+  if (!base) return zoneId
+  return segmentId(baseId, Math.min(k, segmentCount(splits, base)))
+}
+
+function remapDraft(d: Draft, splits: Record<string, number>): Draft {
+  const target = (zoneId: string) => targetZoneId(zoneId, splits)
+  return {
+    ...d,
+    splits,
+    zoneTitles: remapZones(d.zoneTitles, (t) => t, target),
+    entries: remapZones(d.entries, (e: Entry) => e.item, target),
+  }
+}
+
+/** 只留下有效的切段設定（區塊存在、2 段以上） */
+function reviveSplits(saved: Record<string, number> | undefined): Draft['splits'] {
+  const out: Draft['splits'] = {}
+  for (const [zoneId, n] of Object.entries(saved ?? {})) {
+    const base = zoneById(zoneId)
+    if (base && segmentCount({ [zoneId]: n }, base) > 1) out[zoneId] = segmentCount({ [zoneId]: n }, base)
   }
   return out
 }
@@ -43,12 +72,8 @@ function migrateZones<T>(byZone: Record<string, T[]>, key: (v: T) => string): Re
 function reviveDraft(saved: Draft): Draft {
   const fresh = emptyDraft()
   if (saved.date !== fresh.date) return fresh
-  return {
-    ...fresh,
-    zoneTitles: migrateZones(reviveZoneTitles(saved.zoneTitles), (t) => t),
-    entries: migrateZones(saved.entries ?? {}, (e: Entry) => e.item),
-    note: saved.note ?? '',
-  }
+  const revived = { ...fresh, zoneTitles: reviveZoneTitles(saved.zoneTitles), entries: saved.entries ?? {}, note: saved.note ?? '' }
+  return remapDraft(revived, reviveSplits(saved.splits))
 }
 
 export function useDraft() {
@@ -113,6 +138,22 @@ export function useDraft() {
     [setDraft],
   )
 
+  /**
+   * 把一個區塊平均切成 n 段（1 = 不切）。切多：原本的內容留在第 1 段。
+   * 切少：被拿掉的段，內容併到剩下的最後一段（呼叫前由畫面先確認）。
+   */
+  const setSegments = useCallback(
+    (baseId: string, n: number) => {
+      setDraft((d) => {
+        const splits = { ...d.splits }
+        if (n > 1) splits[baseId] = n
+        else delete splits[baseId]
+        return remapDraft(d, splits)
+      })
+    },
+    [setDraft],
+  )
+
   const setField = useCallback(
     <K extends 'date' | 'session' | 'note'>(key: K, value: Draft[K]) => {
       setDraft((d) => ({ ...d, [key]: value }))
@@ -123,5 +164,5 @@ export function useDraft() {
   /** 清空標註，日期與梯次重設為現在 */
   const reset = useCallback(() => setDraft(emptyDraft()), [setDraft])
 
-  return { draft, upsertEntries, removeEntry, toggleZoneTitle, removeTitleEverywhere, setField, reset }
+  return { draft, setSegments, upsertEntries, removeEntry, toggleZoneTitle, removeTitleEverywhere, setField, reset }
 }
