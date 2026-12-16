@@ -1,3 +1,4 @@
+import qrcode from 'qrcode-generator'
 import { EVENT_TITLE, HASHTAG, SITE_URL } from '../config'
 import { groupsUsed, type ItemGroup } from '../data/tags'
 import {
@@ -13,9 +14,14 @@ export const IMAGE_WIDTH = 1350
 const MIN_IMAGE_HEIGHT = 1688
 
 const PAD = 40
-/** 地圖下方留給 hashtag／網址那一行的空間 */
-const FOOTER_SPACE = 90
-const FOOTER_OFFSET = 42
+/**
+ * 最底下：左邊 hashtag，右邊 QR code ＋「掃我也來標一張」。
+ * 圖片會被轉傳到別的地方，看到的人掃 QR code 就能直接打開工具。
+ */
+const FOOTER_SPACE = 230
+const QR_BOX = 172
+const QR_BOTTOM = 36
+const QR_URL = `https://${SITE_URL}`
 /** 有商品標籤時，地圖下方加一行顏色圖例 */
 const LEGEND_SPACE = 56
 const LEGEND_FONT_SIZE = 24
@@ -62,7 +68,7 @@ export async function renderImage(draft: Draft, mode: ColorMode): Promise<Blob> 
   const mapBottom = mapTop + map.height * scale
   if (comments.length) drawComments(ctx, c, comments, mapBottom + COMMENT_TOP)
   if (legend.length) drawLegend(ctx, c, legend, mapBottom + commentsSpace + LEGEND_SPACE / 2 + 4)
-  drawFooter(ctx, c, imageHeight - FOOTER_OFFSET)
+  drawFooter(ctx, c, imageHeight - QR_BOTTOM - QR_BOX)
 
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('圖片產生失敗'))), 'image/png'),
@@ -216,16 +222,52 @@ function drawLegend(ctx: CanvasRenderingContext2D, c: MapColors, groups: ItemGro
   }
 }
 
-function drawFooter(ctx: CanvasRenderingContext2D, c: MapColors, y: number) {
+/** top：QR code 方塊的上緣 */
+function drawFooter(ctx: CanvasRenderingContext2D, c: MapColors, top: number) {
+  const qrX = IMAGE_WIDTH - PAD - QR_BOX
+  const midY = top + QR_BOX / 2
+  drawQrCode(ctx, QR_URL, qrX, top, QR_BOX)
+
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
   ctx.fillStyle = c.accent
-  ctx.font = fontSpec(30, 700)
-  ctx.fillText(HASHTAG, PAD, y)
+  ctx.font = fontSpec(34, 700)
+  ctx.fillText(HASHTAG, PAD, midY)
+
+  const textX = qrX - 24
   ctx.textAlign = 'right'
+  ctx.fillStyle = c.text
+  ctx.font = fontSpec(30, 700)
+  ctx.fillText('掃我，也來標一張現場地圖', textX, midY - 22)
   ctx.fillStyle = c.textMuted
-  ctx.font = fontSpec(22)
-  ctx.fillText(`非官方｜${SITE_URL}`, IMAGE_WIDTH - PAD, y)
+  ctx.font = fontSpec(24)
+  ctx.fillText(`${SITE_URL}・非官方・免登入`, textX, midY + 22)
+}
+
+/**
+ * QR code 一律白底深色格子（黑暗模式也一樣）：手機相機對「淺底深格」最好掃。
+ * 四周留 2 格白邊，掃描器才找得到定位點。
+ */
+function drawQrCode(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number) {
+  const qr = qrcode(0, 'M')
+  qr.addData(text)
+  qr.make()
+  const count = qr.getModuleCount()
+  const QUIET = 2
+  // 每格取整數像素，格子之間才不會有細縫
+  const cell = Math.floor(size / (count + QUIET * 2))
+  const offset = (size - cell * count) / 2
+
+  ctx.fillStyle = '#ffffff'
+  ctx.beginPath()
+  ctx.roundRect(x, y, size, size, 14)
+  ctx.fill()
+  ctx.fillStyle = '#1d1810'
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      if (qr.isDark(row, col)) ctx.fillRect(Math.round(x + offset) + col * cell, Math.round(y + offset) + row * cell, cell, cell)
+    }
+  }
 }
 
 /** 一行放不下就截斷 */
