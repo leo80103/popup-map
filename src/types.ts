@@ -27,6 +27,12 @@ export interface Entry {
   status: StatusId
 }
 
+/** 第二步替區塊加的文字註記：地圖上畫編號，圖片下方列出說明 */
+export interface MapComment {
+  zoneId: string
+  text: string
+}
+
 export interface Draft {
   /** YYYY-MM-DD */
   date: string
@@ -41,5 +47,7 @@ export interface Draft {
    * 第 1 段沿用原本的 id，第 k 段是 `${id}~${k}`（見 data/zones.ts 的 segmentId）。
    */
   splits: Record<string, number>
+  /** 地圖註記；陣列順序就是編號（①②③…），一個區塊最多一則 */
+  comments: MapComment[]
   note: string
 }

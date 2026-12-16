@@ -1,8 +1,9 @@
 import { EVENT_TITLE, HASHTAG, SITE_URL } from '../config'
 import { groupsUsed, type ItemGroup } from '../data/tags'
 import {
-  AISLE_FONT_SIZE, MAP_PALETTES, PILL_RADIUS, PILL_WEIGHT,
-  QUEUE_DASH, QUEUE_FONT_SIZE, QUEUE_TEXT, aisleGlyphs, computeMapLayout, fontSpec, type ColorMode, type MapColors, type MapLayout,
+  AISLE_FONT_SIZE, MAP_PALETTES, PILL_RADIUS, PILL_WEIGHT, PIN_FONT_SIZE, PIN_R,
+  QUEUE_DASH, QUEUE_FONT_SIZE, QUEUE_TEXT, aisleGlyphs, computeMapLayout, fontSpec, numberedComments, wrapChars,
+  type ColorMode, type MapColors, type MapLayout,
 } from '../map/layout'
 import type { Draft } from '../types'
 import { formatDateLabel } from '../util/date'
@@ -19,6 +20,15 @@ const FOOTER_OFFSET = 42
 const LEGEND_SPACE = 56
 const LEGEND_FONT_SIZE = 24
 const LEGEND_DOT = 9
+/** 地圖下方的註記清單：① 說明文字（太長就折行，後面的行跟文字對齊） */
+const COMMENT_FONT_SIZE = 38
+const COMMENT_LINE_H = 54
+const COMMENT_GAP = 12
+const COMMENT_TOP = 32
+/** 清單前面的編號圓圈跟著字放大 */
+const COMMENT_PIN_R = 24
+const COMMENT_PIN_FONT_SIZE = 28
+const COMMENT_TEXT_X = PAD + COMMENT_PIN_R * 2 + 16
 /** 地圖最多縮到這個比例，再小字就看不清楚；還放不下就把圖片加長 */
 const MIN_MAP_SCALE = 0.85
 
@@ -30,7 +40,9 @@ export async function renderImage(draft: Draft, mode: ColorMode): Promise<Blob> 
   const map = computeMapLayout(draft)
   const mapTop = headerHeight(draft)
   const legend = groupsUsed(Object.values(draft.entries).flat().map((e) => e.item))
-  const bottomSpace = FOOTER_SPACE + (legend.length ? LEGEND_SPACE : 0)
+  const comments = layoutComments(draft)
+  const commentsSpace = comments.length ? COMMENT_TOP + comments.reduce((s, c) => s + c.lines.length * COMMENT_LINE_H + COMMENT_GAP, 0) : 0
+  const bottomSpace = commentsSpace + FOOTER_SPACE + (legend.length ? LEGEND_SPACE : 0)
   // 先試著塞進 4:5；塞不下就縮小地圖，但不小於 MIN_MAP_SCALE，再不夠就加長圖片
   const fitWidth = (IMAGE_WIDTH - 24 * 2) / map.width
   const fitHeight = (MIN_IMAGE_HEIGHT - bottomSpace - mapTop) / map.height
@@ -47,7 +59,9 @@ export async function renderImage(draft: Draft, mode: ColorMode): Promise<Blob> 
 
   drawHeader(ctx, c, draft)
   drawMap(ctx, c, map, mapTop, scale)
-  if (legend.length) drawLegend(ctx, c, legend, mapTop + map.height * scale + LEGEND_SPACE / 2 + 4)
+  const mapBottom = mapTop + map.height * scale
+  if (comments.length) drawComments(ctx, c, comments, mapBottom + COMMENT_TOP)
+  if (legend.length) drawLegend(ctx, c, legend, mapBottom + commentsSpace + LEGEND_SPACE / 2 + 4)
   drawFooter(ctx, c, imageHeight - FOOTER_OFFSET)
 
   return new Promise((resolve, reject) =>
@@ -142,7 +156,45 @@ function drawMap(ctx: CanvasRenderingContext2D, c: MapColors, map: MapLayout, to
       for (const line of p.lines) ctx.fillText(line.text, line.x, line.y + 1)
     }
   }
+  // 註記編號：畫在所有區塊之後，跟網頁上的 SVG 同一份位置
+  for (const pin of map.pins) drawPin(ctx, c, pin.n, pin.x, pin.y)
   ctx.restore()
+}
+
+function drawPin(ctx: CanvasRenderingContext2D, c: MapColors, n: number, x: number, y: number, r = PIN_R, fontSize = PIN_FONT_SIZE) {
+  ctx.fillStyle = c.pin
+  ctx.strokeStyle = c.floor
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = c.pinText
+  ctx.font = fontSpec(fontSize, 700)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(String(n), x, y + 1)
+}
+
+/** 註記先折好行，才知道要留多少高度 */
+function layoutComments(draft: Draft) {
+  return numberedComments(draft).map(({ n, text }) => ({
+    n,
+    lines: wrapChars(text, IMAGE_WIDTH - COMMENT_TEXT_X - PAD, COMMENT_FONT_SIZE),
+  }))
+}
+
+function drawComments(ctx: CanvasRenderingContext2D, c: MapColors, comments: ReturnType<typeof layoutComments>, top: number) {
+  let y = top
+  for (const { n, lines } of comments) {
+    drawPin(ctx, c, n, PAD + COMMENT_PIN_R, y + COMMENT_LINE_H / 2, COMMENT_PIN_R, COMMENT_PIN_FONT_SIZE)
+    ctx.fillStyle = c.text
+    ctx.font = fontSpec(COMMENT_FONT_SIZE)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    lines.forEach((line, i) => ctx.fillText(line, COMMENT_TEXT_X, y + COMMENT_LINE_H / 2 + i * COMMENT_LINE_H))
+    y += lines.length * COMMENT_LINE_H + COMMENT_GAP
+  }
 }
 
 /** 顏色圖例：● 主角群 ● 柱 …（只列這張圖有用到的組），置中排成一行 */

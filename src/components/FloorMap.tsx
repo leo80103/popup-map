@@ -1,7 +1,7 @@
 import { useTheme } from '@mui/material/styles'
 import { useMemo, type CSSProperties } from 'react'
 import {
-  AISLE_FONT_SIZE, FONT_FAMILY, MAP_PALETTES, PILL_RADIUS, PILL_WEIGHT,
+  AISLE_FONT_SIZE, FONT_FAMILY, MAP_PALETTES, PILL_RADIUS, PILL_WEIGHT, PIN_FONT_SIZE, PIN_R,
   QUEUE_DASH, QUEUE_FONT_SIZE, QUEUE_TEXT, aisleGlyphs, computeMapLayout,
 } from '../map/layout'
 import type { Draft } from '../types'
@@ -97,6 +97,19 @@ export function FloorMap({ draft, selectedZoneId, onSelectZone }: Props) {
           </g>
         )
       })}
+
+      {/* 註記編號：畫在所有區塊之後才不會被蓋住；不吃點擊，點下去還是選到底下的區塊 */}
+      <g pointerEvents="none" aria-hidden="true">
+        {map.pins.map((pin) => (
+          <g key={pin.n}>
+            <circle cx={pin.x} cy={pin.y} r={PIN_R} fill={colors.pin} stroke={colors.floor} strokeWidth={3} />
+            <text x={pin.x} y={pin.y} fill={colors.pinText} fontSize={PIN_FONT_SIZE} fontWeight={700}
+              textAnchor="middle" dominantBaseline="central">
+              {pin.n}
+            </text>
+          </g>
+        ))}
+      </g>
     </svg>
   )
 }

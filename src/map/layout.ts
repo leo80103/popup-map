@@ -26,6 +26,9 @@ export interface MapColors {
   queue: string
   /** 圖片上的金色字（場次、hashtag） */
   accent: string
+  /** 註記編號圖釘：紅底白字，在金黃色的櫃位上也看得出來 */
+  pin: string
+  pinText: string
   /** 滑鼠移到櫃位上時的亮度變化：深色底變亮、淺色底變暗才看得出來 */
   hoverBrightness: number
 }
@@ -46,6 +49,8 @@ export const MAP_PALETTES: Record<ColorMode, MapColors> = {
     aisle: '#ab9d7f',
     queue: '#b07d0c',
     accent: '#a8790c',
+    pin: '#e0403f',
+    pinText: '#ffffff',
     hoverBrightness: 0.95,
   },
   // 黑暗：深紫底、金色
@@ -63,6 +68,8 @@ export const MAP_PALETTES: Record<ColorMode, MapColors> = {
     aisle: '#7a73a8',
     queue: '#e0b84a',
     accent: '#e0b84a',
+    pin: '#f0524f',
+    pinText: '#ffffff',
     hoverBrightness: 1.25,
   },
 }
@@ -85,6 +92,9 @@ export const PILL_RADIUS = PILL_H / 2
 const PILL_LINE_H = 26
 const PILL_GAP = 6
 const PILL_PAD_X = 8
+/** 註記編號圖釘的半徑與字級 */
+export const PIN_R = 22
+export const PIN_FONT_SIZE = 26
 
 export const fontSpec = (size: number, weight = 400) => `${weight} ${size}px ${FONT_FAMILY}`
 
@@ -207,7 +217,7 @@ function wrapTitle(text: string, maxWidth: number, size: number, weight: number)
  * 標題：使用者標了「賣什麼」就用大字顯示；沒標就用淡色小字顯示位置名稱。
  * 標籤：只顯示商品名稱，依組別排序（同色排在一起），由上往下、由左往右排，每一列置中。
  */
-export function computeZoneLayout(zone: Zone, title: string | undefined, entries: Entry[]): ZoneLayout {
+export function computeZoneLayout(zone: Zone, title: string | undefined, entries: Entry[], pinned = false): ZoneLayout {
   const innerW = zone.w - PAD * 2
   const hasTitle = !!title
   const titleWeight = hasTitle ? 700 : 400
@@ -221,7 +231,11 @@ export function computeZoneLayout(zone: Zone, title: string | undefined, entries
 
   // 位置名稱也用 wrapTitle，窄區塊才會折成「中島 左1／側面」，而不是第二行開頭是「・」
   const lines = wrapTitle(hasTitle ? title! : zone.name, innerW, titleSize, titleWeight)
-  const titleTop = zone.y + PAD
+  // 右上角有註記圖釘、而且標題第一行會碰到它時（窄的區塊），標題往下讓一點
+  const firstLineW = measure(lines[0] ?? '', titleSize, titleWeight)
+  const hitsPin = pinned && (zone.w + firstLineW) / 2 > zone.w - PIN_R * 2 + 4
+  // 圖釘圓心在 y + PIN_R - 4，下緣在 y + PIN_R * 2 - 4；標題從圖釘下緣再往下 4 開始
+  const titleTop = zone.y + PAD + (hitsPin ? PIN_R * 2 - PAD : 0)
   const titleLines = lines.map((text, i) => ({ text, x: zone.x + zone.w / 2, y: titleTop + i * lineH + lineH / 2 }))
   const pillsTop = titleTop + lines.length * lineH + 2
 
@@ -287,8 +301,23 @@ export interface PlacedZone {
   layout: ZoneLayout
 }
 
+/** 註記的編號圖釘：圓心在區塊右上角 */
+export interface Pin {
+  n: number
+  x: number
+  y: number
+}
+
 export interface MapLayout extends Omit<MapGeometry, 'zones'> {
   zones: PlacedZone[]
+  pins: Pin[]
+}
+
+/** 有文字的註記才算，依加入順序編號 1, 2, 3… */
+export function numberedComments(draft: Draft) {
+  return draft.comments
+    .filter((c) => c.text.trim())
+    .map((c, i) => ({ ...c, text: c.text.trim(), n: i + 1 }))
 }
 
 /**
@@ -298,11 +327,13 @@ export interface MapLayout extends Omit<MapGeometry, 'zones'> {
  * - 上下切：整塊的高度是每段需求加起來，排好後再把高度分給各段。
  */
 export function computeMapLayout(draft: Draft): MapLayout {
+  const pinned = new Set(numberedComments(draft).map((c) => c.zoneId))
   const content = (zone: Zone) => ({ title: zoneTitleText(draft, zone.id), entries: draft.entries[zone.id] ?? [] })
-  const need = (zone: Zone) => {
+  const zoneLayout = (zone: Zone) => {
     const { title, entries } = content(zone)
-    return computeZoneLayout(zone, title, entries).neededHeight
+    return computeZoneLayout(zone, title, entries, pinned.has(zone.id))
   }
+  const need = (zone: Zone) => zoneLayout(zone).neededHeight
   const segmentsOf = (base: Zone) => splitZone(base, segmentCount(draft.splits, base))
 
   const geometry = arrangeZones((base) => {
@@ -311,15 +342,21 @@ export function computeMapLayout(draft: Draft): MapLayout {
     return splitsVertically(base) ? stackedHeight(needs) : Math.max(...needs)
   })
 
-  return {
-    ...geometry,
-    zones: geometry.zones.flatMap((base) => {
-      const n = segmentCount(draft.splits, base)
-      const heights = n > 1 && splitsVertically(base) ? distributeHeights(base.h, segmentsOf(base).map(need)) : undefined
-      return splitZone(base, n, heights).map((zone) => {
-        const { title, entries } = content(zone)
-        return { zone, title, entries, layout: computeZoneLayout(zone, title, entries) }
-      })
-    }),
-  }
+  const zones = geometry.zones.flatMap((base) => {
+    const n = segmentCount(draft.splits, base)
+    const heights = n > 1 && splitsVertically(base) ? distributeHeights(base.h, segmentsOf(base).map(need)) : undefined
+    return splitZone(base, n, heights).map((zone) => {
+      return { zone, ...content(zone), layout: zoneLayout(zone) }
+    })
+  })
+
+  // 圖釘壓在區塊右上角、往內縮一點，不會蓋到隔壁的櫃位
+  const pins = numberedComments(draft).flatMap(({ zoneId, n }) => {
+    const placed = zones.find((p) => p.zone.id === zoneId)
+    if (!placed) return []
+    const { x, y, w } = placed.zone
+    return [{ n, x: x + w - PIN_R + 4, y: y + PIN_R - 4 }]
+  })
+
+  return { ...geometry, zones, pins }
 }

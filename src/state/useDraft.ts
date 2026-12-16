@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { LEGACY_ZONE_IDS, parseSegmentId, segmentCount, segmentId, zoneById } from '../data/zones'
-import type { Draft, Entry, StatusId } from '../types'
+import type { Draft, Entry, MapComment, StatusId } from '../types'
 import { defaultSession, todayInSite } from '../util/date'
 import { useLocalStorage } from './useLocalStorage'
 
@@ -8,7 +8,7 @@ import { useLocalStorage } from './useLocalStorage'
 const DRAFT_STORAGE_KEY = 'popup-map:draft:v2'
 
 function emptyDraft(): Draft {
-  return { date: todayInSite(), session: defaultSession(), zoneTitles: {}, entries: {}, splits: {}, note: '' }
+  return { date: todayInSite(), session: defaultSession(), zoneTitles: {}, entries: {}, splits: {}, comments: [], note: '' }
 }
 
 /** 舊版草稿一區只存一個標題字串，讀進來時轉成陣列 */
@@ -45,6 +45,18 @@ function targetZoneId(zoneId: string, splits: Record<string, number>): string {
   return segmentId(baseId, Math.min(k, segmentCount(splits, base)))
 }
 
+/** 註記跟著區塊搬；兩則搬到同一區時，文字接在一起，編號用前面那則的 */
+function remapComments(comments: MapComment[], target: (zoneId: string) => string): MapComment[] {
+  const out: MapComment[] = []
+  for (const c of comments) {
+    const zoneId = target(c.zoneId)
+    const same = out.find((o) => o.zoneId === zoneId)
+    if (same) same.text = [same.text, c.text].filter((t) => t.trim()).join('；')
+    else out.push({ zoneId, text: c.text })
+  }
+  return out
+}
+
 function remapDraft(d: Draft, splits: Record<string, number>): Draft {
   const target = (zoneId: string) => targetZoneId(zoneId, splits)
   return {
@@ -52,7 +64,15 @@ function remapDraft(d: Draft, splits: Record<string, number>): Draft {
     splits,
     zoneTitles: remapZones(d.zoneTitles, (t) => t, target),
     entries: remapZones(d.entries, (e: Entry) => e.item, target),
+    comments: remapComments(d.comments, target),
   }
+}
+
+/** 只留下格式正確、區塊存在的註記 */
+function reviveComments(saved: unknown): MapComment[] {
+  if (!Array.isArray(saved)) return []
+  return saved.filter((c): c is MapComment =>
+    !!c && typeof c.zoneId === 'string' && typeof c.text === 'string' && !!zoneById(parseSegmentId(c.zoneId).baseId))
 }
 
 /** 只留下有效的切段設定（區塊存在、2 段以上） */
@@ -72,7 +92,13 @@ function reviveSplits(saved: Record<string, number> | undefined): Draft['splits'
 function reviveDraft(saved: Draft): Draft {
   const fresh = emptyDraft()
   if (saved.date !== fresh.date) return fresh
-  const revived = { ...fresh, zoneTitles: reviveZoneTitles(saved.zoneTitles), entries: saved.entries ?? {}, note: saved.note ?? '' }
+  const revived = {
+    ...fresh,
+    zoneTitles: reviveZoneTitles(saved.zoneTitles),
+    entries: saved.entries ?? {},
+    comments: reviveComments(saved.comments),
+    note: saved.note ?? '',
+  }
   return remapDraft(revived, reviveSplits(saved.splits))
 }
 
@@ -154,6 +180,28 @@ export function useDraft() {
     [setDraft],
   )
 
+  /**
+   * 改某區的註記：已經有就改文字（編號不變），沒有就加在最後（編號最大）。
+   * 打字中途清成空字串也先留著，免得編號跳來跳去；沒有字的註記不會畫出來。
+   */
+  const setComment = useCallback(
+    (zoneId: string, text: string) => {
+      setDraft((d) => {
+        const exists = d.comments.some((c) => c.zoneId === zoneId)
+        const comments = exists
+          ? d.comments.map((c) => (c.zoneId === zoneId ? { ...c, text } : c))
+          : [...d.comments, { zoneId, text }]
+        return { ...d, comments }
+      })
+    },
+    [setDraft],
+  )
+
+  const removeComment = useCallback(
+    (zoneId: string) => setDraft((d) => ({ ...d, comments: d.comments.filter((c) => c.zoneId !== zoneId) })),
+    [setDraft],
+  )
+
   const setField = useCallback(
     <K extends 'date' | 'session' | 'note'>(key: K, value: Draft[K]) => {
       setDraft((d) => ({ ...d, [key]: value }))
@@ -164,5 +212,5 @@ export function useDraft() {
   /** 清空標註，日期與梯次重設為現在 */
   const reset = useCallback(() => setDraft(emptyDraft()), [setDraft])
 
-  return { draft, setSegments, upsertEntries, removeEntry, toggleZoneTitle, removeTitleEverywhere, setField, reset }
+  return { draft, setSegments, setComment, removeComment, upsertEntries, removeEntry, toggleZoneTitle, removeTitleEverywhere, setField, reset }
 }
